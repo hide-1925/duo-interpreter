@@ -175,6 +175,42 @@ const tests=[];
     assert.equal(rt.diag,'broker（https://broker.example.com）');assert.equal(rt.ready,true);assert.equal(rt.logged,false);
     assert.equal(rt.relayDiag,'relay（拡張：未接続）');
     tests.push('a broker URL with credentials or a query is not stored; diagnostics show only the broker origin');
+
+    /* 同時通訳のモデルで Eleven Realtime を選ぶ（v1.55.0）。 */
+    const er=await page.evaluate(()=>{
+      const out={},prov=document.getElementById('sttProvider'),model=document.getElementById('sttModel'),key=document.getElementById('sttKey');
+      const vis=(id)=>{const el=document.getElementById(id);return !!el&&el.style.display!=='none';};
+      const view=()=>({note:vis('realtimeNote'),eleven:vis('rtElevenNote'),lang:vis('rtElevenField'),cards:vis('rtCardsField'),dir:vis('rtDirField'),
+        model:vis('sttModel'),tts:document.getElementById('rtTtsModel').textContent,key:key.value,placeholder:key.placeholder,diag:diagSttTransport()});
+      prov.value='realtime';prov.onchange.call(prov);
+      out.options=[...model.options].map(o=>o.value).filter(v=>/realtime/.test(v));
+      out.openai=view();
+      model.value='eleven_realtime_v1_max';model.dispatchEvent(new Event('change'));
+      out.eleven=view();out.model=[CFG.sttModel,localStorage.getItem('di.sttm')];
+      key.value='test-el-field';key.dispatchEvent(new Event('input'));
+      out.keys=[KEYS['stt:elevenlabs']||'',KEYS['stt:realtime']||''];
+      const lang=document.getElementById('rtElevenLanguage');out.langDefault=lang.value;
+      lang.value='target';lang.dispatchEvent(new Event('change'));
+      out.lang=[CFG.rtElevenLanguage,localStorage.getItem('di.rtElevenLang'),diagSttTransport()];
+      model.value='gpt-realtime-translate';model.dispatchEvent(new Event('change'));
+      out.back=view();
+      KEYS['stt:elevenlabs']='';lang.value='source';lang.dispatchEvent(new Event('change'));
+      prov.value='openai';prov.onchange.call(prov);fourOSetModel('gpt-live-transcribe');
+      return out;
+    });
+    assert.deepEqual(er.options,['gpt-realtime-translate','eleven_realtime_v1_mini','eleven_realtime_v1_max']);
+    assert.deepEqual([er.openai.note,er.openai.eleven,er.openai.lang,er.openai.cards,er.openai.dir,er.openai.model],[true,false,false,true,true,true]);
+    assert.equal(er.openai.diag,'OpenAI Realtime WebRTC（同時通訳）');
+    tests.push('the realtime provider now shows a model pull-down with gpt-realtime-translate and both Eleven Realtime models');
+    assert.deepEqual([er.eleven.note,er.eleven.eleven,er.eleven.lang,er.eleven.cards,er.eleven.dir],[false,true,true,false,true]);
+    assert.equal(er.eleven.tts,'eleven_realtime_v1_max');assert.deepEqual(er.model,['eleven_realtime_v1_max','eleven_realtime_v1_max']);
+    assert.match(er.eleven.placeholder,/ElevenLabs のキー/);assert.equal(er.eleven.key,'');
+    assert.match(er.eleven.diag,/^ElevenLabs Eleven Realtime WebSocket PCM16 24kHz（同時通訳・eleven_realtime_v1_max・会話の言語=話し手）$/);
+    tests.push('an Eleven model swaps the notes, hides the time-window cards and shows the conversation-language choice');
+    assert.deepEqual(er.keys,['test-el-field',''],'the field writes the ElevenLabs STT slot, not the OpenAI realtime one');
+    assert.equal(er.langDefault,'source');assert.deepEqual(er.lang.slice(0,2),['target','target']);assert.match(er.lang[2],/会話の言語=訳す先/);
+    assert.equal(er.back.key,'','back on OpenAI the field shows the OpenAI realtime slot again');assert.equal(er.back.note,true);
+    tests.push('the key field follows the model (ElevenLabs slot for Eleven, OpenAI slot otherwise) and the language choice is saved');
     assert.deepEqual(pageErrors,[],'no page errors');tests.push('no page errors');
     console.log(JSON.stringify({passed:tests.length,tests},null,2));
   }finally{

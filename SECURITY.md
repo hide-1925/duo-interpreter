@@ -26,12 +26,15 @@ Duo Interpreter はサーバーを持たず、ブラウザ（と Chrome/Edge 拡
 | 無料翻訳 | Google 翻訳の非公式エンドポイント（`translate.googleapis.com`）、MyMemory | 認識した本文（APIキーなし） |
 | 音声認識 | ブラウザ内蔵（Chrome は音声を Google へ送ります）、OpenAI、Groq、OpenRouter、ElevenLabs・AssemblyAI・Soniox（ストリーミング） | 音声、APIキー（ストリーミングの3社は下の一時資格情報） |
 | 読み上げ | OpenAI・Aivis・ElevenLabs・xAI・Google Cloud TTS・OpenRouter・Groq・VOICEVOX（tts.quest またはローカル）・ブラウザ内蔵 | 訳文、APIキー |
+| 同時通訳（リアルタイム） | OpenAI（`gpt-realtime-translate`）・ElevenLabs（Eleven Realtime） | 音声、APIキー（一時キーの発行だけ）、Eleven Realtime では通訳の指示文（言語名だけ） |
 | 判断層（既定OFF） | TypeSafe（Jev）・OpenAI（Decisions API）など、利用者が選んだ経路 | 未確定の本文の末尾、音響特徴の要約、APIキー |
 | 議事録生成 | 翻訳に選んだプロバイダ | 会話の本文 |
 
 APIキーは、そのキーの発行元の API にだけ `Authorization` などのヘッダで送ります。
 
 ストリーミング認識（gpt-live-transcribe・ElevenLabs・AssemblyAI・Soniox）は、接続のたびに**その会社の発行元で有効期間の短い一時資格情報を作り**、音声の接続（WebRTC／WebSocket）にはその一時資格情報だけを使います。長期のキーは WebSocket の URL や最初のメッセージに入りません。一時資格情報は接続ごとに作り直し、使い回しません。ElevenLabs・AssemblyAI・Soniox のキーは、欄が空でも翻訳のキーを借りません（ElevenLabs だけは、同じ会社の読み上げ用キーを使います）。
+
+リアルタイム同時通訳の Eleven Realtime も、接続のたびに ElevenLabs の発行元（`/v1/convai/realtime/client_secrets`）で一時キーを作り、WebSocket にはその一時キーだけをサブプロトコルで載せます。長期のキーは `xi-api-key` ヘッダで発行元へ送るだけです。キーは音声認識欄の ElevenLabs → 読み上げ欄の ElevenLabs の順で、翻訳・OpenAI のキーは借りません。用語集・背景は送りません。
 
 ストリーミング認識の**自動フォールバックは既定で OFF** です。OFF のあいだ、音声は選んだ会社にだけ送られます。利用者が ON にし、
 予備の会社と順（予備1〜3）を選んだときだけ、選んだ会社へつながらないときに**音声の送り先がその予備の会社へ変わります**

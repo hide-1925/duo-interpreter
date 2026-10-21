@@ -68,7 +68,7 @@ TTTR で評価する）はそのまま引き継ぎます。そのうえで、**�
 - 予測翻訳・投機的 TTS（計画書§60。`次期仕様実装状況.md` で「入れていない」と決めた領域）
 - Token Broker サーバーそのものの実装（契約だけ §8.4 で定める）
 - 判断層（Jev）の質問文・`state`・閾値の変更（凍結中。§15 INV-STT-09）
-- `gpt-realtime-translate`（`sttProvider=realtime`）、録音分割 REST（gpt-4o 系・Groq・xAI・OpenRouter・Gemini）、Web Speech の変更
+- `gpt-realtime-translate`（`sttProvider=realtime`。v1.55.0 で同じ枠に Eleven Realtime を足した：`次期仕様実装状況.md`）、録音分割 REST（gpt-4o 系・Groq・xAI・OpenRouter・Gemini）、Web Speech の変更
 - 話者分離・声紋
 
 ---

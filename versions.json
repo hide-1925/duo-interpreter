@@ -399,6 +399,14 @@
       "extensionAppJsSha256": "0eedca25cfc49f363880233069293d8ff6fccbc46082a1748e5480f7bf96803d",
       "extensionZipSha256": "9a2c4b09f2e73e6f36c633e4072d460ea05e9373daaa563800a9f583f581fb3c",
       "summary": "ElevenLabs のストリーミング認識で、語や文の途中で翻訳・読み上げに回っていた。途中経過は約1秒ごとに全文で送り直され、末尾に仮の「。」が付くのに、Duo は文字が0.3〜0.4秒変わらなければ確定していたため、次の途中経過が届く前に仮の「。」までを文として確定していた（v1.54.0 の実測で確定54件のうち18件が確定後に書き換わった）。gpt-live 以外のストリーミング認識では、安定待ちを途中経過の間隔（直近5回の最大）＋0.1秒（最初は1秒とみなす、上限1.6秒）より短くしない。gpt-live は追記だけなので対象外。診断に live-cadence と commit の windowMs を足した"
+    },
+    "v1.55.0": {
+      "build": "20261021-v1550-eleven-realtime",
+      "extension": "1.4.58",
+      "indexHtmlSha256": "9356e86e8ab57ba3bff31d3565a2da107a96b27b703a46c0c7041335984b6e07",
+      "extensionAppJsSha256": "ac5c54c043946671a48e20f0407f1cb72e188cdb52413952599b4d3ff69c4607",
+      "summary": "ElevenLabs の音声→音声モデル Eleven Realtime（eleven_realtime_v1_mini／eleven_realtime_v1_max）を、⚡ リアルタイム同時通訳のモデルとして足した。会話用のモデルなので通訳だけをするよう指示し、話し手の1発話ごとに訳の音声と字幕を返させる（カードも1発話に1枚）。開始のたびに ElevenLabs の発行元で一時キーを作り、WebSocket にはその一時キーだけを載せる。音声は PCM16・24kHz で送受信し、訳の音声は同時通訳の音量の経路から1本の Worklet で順に鳴らす。キーは ElevenLabs のもの（音声認識欄→読み上げ欄）だけで、翻訳・OpenAI のキーは借りない。会話の言語は話し手／訳す先から選べる。実機では未検証",
+      "extensionZipSha256": "bb414f4ad70b3afbd84bbf783a19b67aec5704d4e6f10d82e7515753ae9d9584"
     }
   }
 }

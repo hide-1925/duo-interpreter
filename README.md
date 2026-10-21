@@ -891,7 +891,7 @@ https://hub.aivis-project.com/aivm-models/47e53151-a378-46f3-abee-ce13aa07feb1
 | 方式 備考                    |                                                               |
 | ------------------------ | ------------------------------------------------------------- |
 | 🆓 ブラウザ内蔵 Web Speech API | 無料・低遅延。Chrome / Edge 系、マイク入力のみ。AUTO切替は使えません                   |
-| ⚡ リアルタイム同時通訳             | OpenAI `gpt-realtime-translate`。訳す方向はA→B／B→A／両方向の3択。1接続につき1方向（両方向は2接続・料金2倍）       |
+| ⚡ リアルタイム同時通訳             | OpenAI `gpt-realtime-translate`、または ElevenLabs Eleven Realtime（`eleven_realtime_v1_mini`／`eleven_realtime_v1_max`・1発話ごとに訳す・未検証）。訳す方向はA→B／B→A／両方向の3択。1接続につき1方向（両方向は2接続・料金2倍）       |
 | OpenAI                   | `gpt-4o-transcribe` / `whisper-1`                             |
 | xAI Grok                 | 25言語。モデル選択は不要。キーは翻訳側の xAI と共通。**中国語は非対応**（言語指定を送らず自動判定にまかせます） |
 | Groq Whisper             | 高速・安価                                                         |
@@ -908,7 +908,9 @@ https://hub.aivis-project.com/aivm-models/47e53151-a378-46f3-abee-ce13aa07feb1
 
 **読み上げ（TTS）**：なし / 🆓 ブラウザ内蔵音声 / OpenAI音声 / xAI Grok Voice（多言語） / 🫛 VOICEVOX WEB版 / ElevenLabs（自分の声・多言語） / Aivis Cloud API / 🖥 ローカルエンジン。選んだエンジンに関係する設定だけが表示されます。ブラウザ内蔵音声では話速・声の高さ・音量、OpenAI音声では13種類の声、モデル、話速、感情、抑揚、緩急、文中の間、音量、追加の話し方、PCMストリーミング、xAIでは話速・感情・抑揚・緩急・文中の間・音量を設定できます。読み上げ対象は「両方」「相手(B)だけ（推奨）」「自分(A)だけ」から選べます。「両方」のときは、自分(A)と相手(B)で別の声を割り当てられます。
 
-`gpt-realtime-translate`だけは例外です。これは音声入力から翻訳音声と字幕を直接返すSpeech-to-Speechモデルなので、別のTTSで訳文を読み上げる必要がありません。リアルタイム同時通訳を選ぶと外部TTS設定は非表示になり、翻訳音声はWebRTC経由で自動再生されます。外部TTSの読み上げ方式・対象・声・原文読み上げ・出力先設定は適用されません。
+リアルタイム同時通訳のモデル（`gpt-realtime-translate`・Eleven Realtime）だけは例外です。これは音声入力から翻訳音声と字幕を直接返すSpeech-to-Speechモデルなので、別のTTSで訳文を読み上げる必要がありません。リアルタイム同時通訳を選ぶと外部TTS設定は非表示になり、翻訳音声は自動再生されます（gpt-realtime-translate は WebRTC、Eleven Realtime は WebSocket）。外部TTSの読み上げ方式・対象・声・原文読み上げ・出力先設定は適用されません。
+
+Eleven Realtime は ElevenLabs の会話用のモデルを「通訳だけをする」よう指示して使います。話し手の1発話ごとに、区切れたところで訳の音声と字幕が返り、会話カードは1発話に1枚です。キーは ElevenLabs のもの（音声認識欄、空なら読み上げ欄の ElevenLabs のキー）で、翻訳欄・OpenAI のキーは使いません。会話の言語は1つしか指定できないので、「話し手の言語」（既定）か「訳す先の言語」かを選べます。
 
 **音声入力元**：マイクのほか、PCのChrome / Edge では**タブ音声**を取り込めます（オンライン会議の相手の声を直接拾う用途）。
 
