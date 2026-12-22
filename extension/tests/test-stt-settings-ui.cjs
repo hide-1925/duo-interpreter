@@ -143,7 +143,7 @@ const tests=[];
     assert.equal(fb.def,'off');assert.deepEqual(fb.offRows,[false,false,false]);assert.equal(fb.offOrder,false);
     tests.push('auto fallback is OFF by default and its backup rows stay hidden');
     assert.deepEqual(fb.onRows,[true,true,true]);
-    assert.deepEqual(fb.options,['','openai','elevenlabs','assemblyai','soniox']);
+    assert.deepEqual(fb.options,['','openai','elevenlabs','assemblyai','soniox','chibi']);
     assert.equal(fb.order,'切り替えの順：Soniox（選択中） → AssemblyAI → OpenAI gpt-live（キーが無いので飛ばす）');
     assert.deepEqual(fb.stored,['on','assemblyai','openai']);
     assert.equal(fb.diag,'ON / 順 soniox → assemblyai → openai(キーなし) / 切替 なし');

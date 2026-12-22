@@ -407,6 +407,14 @@
       "extensionAppJsSha256": "ac5c54c043946671a48e20f0407f1cb72e188cdb52413952599b4d3ff69c4607",
       "summary": "ElevenLabs の音声→音声モデル Eleven Realtime（eleven_realtime_v1_mini／eleven_realtime_v1_max）を、⚡ リアルタイム同時通訳のモデルとして足した。会話用のモデルなので通訳だけをするよう指示し、話し手の1発話ごとに訳の音声と字幕を返させる（カードも1発話に1枚）。開始のたびに ElevenLabs の発行元で一時キーを作り、WebSocket にはその一時キーだけを載せる。音声は PCM16・24kHz で送受信し、訳の音声は同時通訳の音量の経路から1本の Worklet で順に鳴らす。キーは ElevenLabs のもの（音声認識欄→読み上げ欄）だけで、翻訳・OpenAI のキーは借りない。会話の言語は話し手／訳す先から選べる。実機では未検証",
       "extensionZipSha256": "bb414f4ad70b3afbd84bbf783a19b67aec5704d4e6f10d82e7515753ae9d9584"
+    },
+    "v1.56.0": {
+      "build": "20261222-v1560-chibi-on-device",
+      "extension": "1.4.59",
+      "indexHtmlSha256": "b9533e422c8a4b4e7aa055f61bbe5d427a32349e45a2ec35332129d1629bc2d4",
+      "extensionAppJsSha256": "f90ae054364edb12f61d03044fc13b6e0a920d782360b706322c39e106df903e",
+      "extensionZipSha256": "61593b7585c4be63cd2a34347fb5b9d25870225a811773c62838895e5c5b015c",
+      "summary": "端末の中だけで動く音声認識と読み上げを足した（ローカル推論開発仕様書の案B・案C の最初の形）。chibi-runtime 0.4.0（Apache-2.0）の asr・tts・yomi を vendor/ に同梱し、chibi-worker.mjs を Web Worker で動かす。読み上げ chibi-tts は日本語だけを読み、WAV にして既存の再生列（会議送出・出力先も同じ）へ渡す。認識 chibi-asr は WebSocket の形を真似た ChibiAsrSocket で既存のストリーミング認識の Host につなぎ、キー不要で自動フォールバックの予備にもなる。モデルは初回だけ Hugging Face から取得し、版・サイズ・SHA-256 を照合して Cache Storage に置く。取得元は https のフォルダに差し替えられる。拡張の CSP に wasm-unsafe-eval を足した。音声と本文は端末の外へ出さない"
     }
   }
 }

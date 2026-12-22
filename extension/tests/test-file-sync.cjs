@@ -43,7 +43,7 @@ const SHARED=[
   'SttLiveHost.prototype.handle=function(ev){',
   'function segLiveEvent(engine,ev){',
   'function sttPcmDownsample(input,inRate,outRate,st){',
-  'SttLiveHost.prototype.openSocket=function(url,hello){',
+  'SttLiveHost.prototype.openSocket=function(url,hello,factory){','SttLiveHost.prototype.connectWorker=function(track){','function ChibiAsrSocket(opts){',
   'SttLiveHost.prototype.onSocketClose=function(ev){',
   'SttLiveHost.prototype.credential=function(key,opts){','SttLiveHost.prototype.brokerCredential=function(body){','function sttBrokerNormalize(raw){',
   'function segLiveReconcile(engine,x,text,reason){'
