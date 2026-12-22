@@ -80,4 +80,17 @@ test('the worklet built from the same functions posts 100 ms chunks of PCM16',()
   p.process([[]]);                                                    /* no input: silence, not a stall */
   p.port.onmessage({data:'stop'});assert.equal(p.process([stereo]),false);
 });
+test('Eleven Realtime takes 24 kHz: same worklet, 2400 samples per 100 ms, tone kept',()=>{
+  const posted=[];let Proc=null;
+  const w={Math,Float32Array,Int16Array,sampleRate:48000,
+    AudioWorkletProcessor:class{constructor(){this.port={postMessage:(b)=>posted.push(b),onmessage:null};}},
+    registerProcessor:(name,cls)=>{Proc=cls;}};
+  vm.createContext(w);vm.runInContext(ctx.sttPcmWorkletSource(),w);
+  const p=new Proc({processorOptions:{outRate:24000,chunkMs:100}});
+  for(let i=0;i<375;i++)p.process([[Float32Array.from({length:128},(_,k)=>0.5*Math.sin(2*Math.PI*1000*(i*128+k)/48000))]]);
+  assert.equal(posted.length,10);assert.ok(posted.every(b=>b.byteLength===4800),'2400 samples × 2 bytes');
+  const out=[].concat(...posted.slice(1).map(b=>[...new Int16Array(b)].map(v=>v/32768)));
+  const hz=crossings(out)/2/(out.length/24000);
+  assert.ok(Math.abs(hz-1000)<15,hz+' Hz');assert.ok(Math.abs(rms(out)-0.5/Math.SQRT2)<0.02,'rms '+rms(out));
+});
 console.log(JSON.stringify({passed:tests.length,tests},null,2));

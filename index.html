@@ -1146,11 +1146,12 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <div class="sublabel">サービス</div>
       <select id="sttProvider">
         <option value="webspeech">🆓 ブラウザ内蔵 Web Speech API（無料・低遅延 / Chrome・Edge）</option>
-        <option value="realtime">⚡ リアルタイム同時通訳（gpt-realtime-translate / OpenAI）</option>
+        <option value="realtime">⚡ リアルタイム同時通訳（gpt-realtime-translate / Eleven Realtime）</option>
         <option value="openai">OpenAI（gpt-4o-transcribe / whisper-1）</option>
         <option value="elevenlabs">ElevenLabs Scribe v2 Realtime（ストリーミング）</option>
         <option value="assemblyai">AssemblyAI Universal-3.5 Pro Realtime（ストリーミング）</option>
         <option value="soniox">Soniox v5 Realtime（ストリーミング）</option>
+        <option value="chibi">📦 chibi-asr（端末内・日本語のみ・無料）</option>
         <option value="xai">xAI Grok（多言語・キーは翻訳側と共通）</option>
         <option value="groq">Groq Whisper（高速・安価）</option>
         <option value="openrouter">OpenRouter（各社の文字起こしモデル）</option>
@@ -1234,7 +1235,27 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
         ・翻訳プロバイダの設定（モデル・用語集・背景）は<b>使われません</b><br>
         ・料金は音声1分あたり $0.034 程度（従量課金）<br>
         ・音声認識用のAPIキー、またはOpenAIのAPIキーを使います<br>
-        ・音声入力はPresetで設定します。Webでは開始時に会議音声の共有画面が開きます
+        ・音声入力はPresetで設定します。Webでは開始時に会議音声の共有画面が開きます<br>
+        ・モデルで <code>eleven_realtime_v1_mini</code> / <code>eleven_realtime_v1_max</code> を選ぶと、ElevenLabs の Eleven Realtime で動きます
+      </div>
+      <div class="note" id="rtElevenNote" style="display:none" data-fold="off">
+        <b>⚡ Eleven Realtime（ElevenLabs）で同時通訳する</b><br>
+        ElevenLabs の音声→音声モデルを、<b>通訳だけをするよう指示して</b>使います（WebSocket接続）。
+        gpt-realtime-translate と違い、話し手の<b>1発話ごと</b>に、区切れたところで訳の音声と字幕が返ります。<br><br>
+        ・Mini は安価、Max は推論が強いモデルです。どちらもこのアプリでは未検証です<br>
+        ・APIキーは ElevenLabs のものを使います（上の欄。空欄なら読み上げ欄の ElevenLabs のキー）。翻訳欄・OpenAI のキーは使いません<br>
+        ・会話カードは1発話に1枚です。訳の声は ElevenLabs の既定の声です<br>
+        ・話し手が続けて話しても、前の訳は途中で止めません<br>
+        ・料金は接続している時間とトークンで決まります。ElevenLabs の料金表で確かめてください<br>
+        ・翻訳プロバイダの設定（モデル・用語集・背景）は<b>使われません</b>
+      </div>
+      <div class="field" id="rtElevenField" style="display:none" data-fold="off">
+        <label for="rtElevenLanguage">会話の言語（Eleven Realtime）</label>
+        <select id="rtElevenLanguage">
+          <option value="source">話し手の言語（聞き取りを優先・既定）</option>
+          <option value="target">訳す先の言語（訳の読み上げを優先）</option>
+        </select>
+        <small>Eleven Realtime は会話の言語を1つだけ受け取り、文字起こし・読み上げ・返答に使います。訳の発音が不自然なときは「訳す先の言語」を試してください。次回の開始から反映します。</small>
       </div>
       <div class="field" id="rtCardsField" style="display:none" data-fold="off">
         <label for="rtCardSeconds">会話カードの区切り</label>
@@ -1303,7 +1324,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <label>読み上げ（TTS）</label>
       <div class="note" id="rtTtsNotice" style="display:none" data-fold="off">
         <b>⚡ リアルタイム同時通訳では外部TTSを使用しません</b><br>
-        <code>gpt-realtime-translate</code> が翻訳音声を直接ストリーミング出力し、自動で再生します。
+        <code id="rtTtsModel">gpt-realtime-translate</code> が翻訳音声を直接ストリーミング出力し、自動で再生します。
         読み上げ方式・読み上げ対象・原文読み上げ・声・外部TTSの出力先設定は、このモードでは適用されません。
       </div>
       <div id="rtPlaybackControls" style="display:none" data-fold="off">
@@ -1316,7 +1337,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
           <small id="rtPlaybackState" role="status">100%が元の音量です。小さいときは150〜200%を目安に調整できます。</small>
           <button type="button" class="btn" id="rtAudioResume" style="display:none">音声を再開</button>
         </div>
-        <small>音量は通訳中にも変更できます（0%で消音・最大300%）。抑揚・声の高さ・話速・声の種類を指定する設定は、このモデルの公開APIにはありません。</small>
+        <small>音量は通訳中にも変更できます（0%で消音・最大300%）。抑揚・声の高さ・話速・声の種類を指定する設定は、この画面にはありません（gpt-realtime-translate は公開APIにもありません）。</small>
       </div>
       <div id="ttsSettings">
       <div class="provider-stack">
@@ -1363,6 +1384,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
         <details class="settings-help" id="segmentHelp"><summary>説明</summary>
           <p>文末優先は句点・言語別の語尾を手がかりに翻訳単位をまとめます。認識文字はそのまま逐次表示します。長文や文末が来ない場合は文字数・待ち時間で区切ります。認識誤りそのものを修正する機能ではありません。</p>
           <p>安定した部分から翻訳し、発話の区切りで会話カードを確定します。Aivisは句点（。）を基本にまとめ、直近60秒で10回の送信上限に達した場合に待機します。枠が残っていれば前の再生後に次を送信します。同じ声・言語・実際の音声設定の確定部分は最大500文字までまとめます。短文が続いて上限に達すると、Fastでも待ち時間が生じます。途中結果を返さない音声認識では、認識結果の到着後から分割処理します。重なりを避ける設定は再生開始を待ちます。再生中の音声は最後まで読みます。</p>
+          <p>ElevenLabs・AssemblyAI・Soniox のストリーミング認識は、途中経過を一定の間隔（ElevenLabs は約1秒）で送り直し、末尾の「。」も仮のまま付けてきます。そのため、途中経過が届く間隔より短くは待ちません（実測の間隔＋0.1秒、最大1.6秒）。下の「認識の安定待ち」に小さい値を入れても同じです。gpt-live とブラウザ内蔵の認識は今までどおりです。</p>
           <p>Adaptiveは文字の到着速度・観測した無音区間・待ち音声をもとに区切りを調整します。Aivisのみ話速を最大8%補正します（既存設定との合成後は上限2）。手動の詳細値は優先されます。重なりを自動調整する場合は「自動」を選んでください。</p>
         </details>
         <details class="adv"><summary>逐次読み上げの詳細設定</summary>
@@ -1809,6 +1831,27 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       iPhone / iPad ではローカルエンジンを動かせないため使えません。</small>
     </div>
 
+    <div class="field" id="chibiField" style="display:none">
+      <div class="tts-target-anchor"></div>
+      <div class="row">
+        <label class="seatpick seatA main"><span>自分(A)の発言</span>
+        <select id="chibiVoice"><option value="mio">mio</option><option value="yamato">yamato</option></select></label>
+        <label class="seatpick seatB"><span>相手(B)の発言</span>
+        <select id="chibiVoiceB"><option value="">自分(A)と同じ</option><option value="mio">mio</option><option value="yamato">yamato</option></select></label>
+        <label style="align-self:flex-end"><span>速さ</span>
+        <select id="chibiSpeed"><option value="0.8">0.8倍</option><option value="0.9">0.9倍</option><option value="1">1.0倍（既定）</option><option value="1.1">1.1倍</option><option value="1.2">1.2倍</option><option value="1.3">1.3倍</option></select></label>
+        <button class="btn ghost" id="chkChibi" title="モデルを読み込んで、短い文を読み上げます" style="align-self:flex-end">🔊 試す</button>
+      </div>
+      <div class="keyrow"><span class="keychk" id="chkChibiMsg"></span></div>
+      <div class="sublabel">モデルの取得元（空欄なら Hugging Face）</div>
+      <input type="text" id="chibiBase" placeholder="https://example.com/models（chibi-tts/・chibi-yomi/・chibi-asr/ を置いたフォルダ）" autocomplete="off">
+      <div class="tts-stream-anchor"></div>
+      <small><a href="https://github.com/simulacra-inc/chibi-tts" target="_blank" rel="noopener noreferrer">chibi-tts</a>（Apache-2.0）をこのブラウザの中で動かします。文字も音声も外へ送りません。無料・回数制限なしです。<br>
+      初回だけモデル（約10MB）を Hugging Face（<code>huggingface.co</code>・<code>cdn.hf.co</code>）から取得し、版とSHA-256を確かめてからブラウザに保存します。2回目からは取得しません。社内のネットワークで取得できないときは、同じ配置で置いたフォルダを取得元に指定してください（音声認識の chibi-asr も同じ取得元を使います）。<br>
+      日本語だけを読みます（英単語は辞書でカタカナ読み）。日本語以外はブラウザ内蔵の音声で読みます。落ち着いた読み上げ声の2種類で、感情や抑揚の指定はできません。<br>
+      GitHub Pages など https のページか、Chrome／Edge 拡張の画面で動きます。HTML ファイルを直接開いた画面では動きません。</small>
+    </div>
+
     <div class="field" id="vvField" style="display:none">
       <div class="sublabel">APIキー</div>
       <div class="keyline">
@@ -2031,7 +2074,9 @@ var STT_ADAPTER_CAPABILITIES={
   /* ストリーミング型（STTマルチプロバイダ開発仕様書）。受け取った Track を PCM にして送る。 */
   elevenlabs:{microphone:true,systemAudio:true,arbitraryTrack:true},
   assemblyai:{microphone:true,systemAudio:true,arbitraryTrack:true},
-  soniox:{microphone:true,systemAudio:true,arbitraryTrack:true}
+  soniox:{microphone:true,systemAudio:true,arbitraryTrack:true},
+  /* 端末内（ローカル推論開発仕様書 案C）。PCM を Worker へ渡し、外へは送らない。 */
+  chibi:{microphone:true,systemAudio:true,arbitraryTrack:true}
 };
 var AudioRoutingPolicy={resolve:function(job){
   var valid=job&&job.sourceParticipantId&&job.sourceEndpointId&&job.utteranceId&&job.sessionId;
@@ -2790,8 +2835,8 @@ function duoNextInstall(){
   duoConferenceAudioUI();
 }
 
-var APP_VERSION = 'v1.54.0';
-var APP_BUILD = '20261010-v1540-openai-decisions';
+var APP_VERSION = 'v1.56.0';
+var APP_BUILD = '20261222-v1560-chibi-on-device';
 var INITIAL_FEED_EMPTY = null;
 function syncBuildBadges(){
   document.title='Duo Interpreter '+APP_VERSION+' — 多言語 双方向通訳・文字起こし';
@@ -2891,17 +2936,21 @@ var STT_MODELS = {
   groq:  [{id:'whisper-large-v3-turbo', note:'高速'}, {id:'whisper-large-v3', note:'turboより高精度・やや低速'}],
   gemini:[{id:'gemini-2.5-flash', note:'高精度'}, {id:'gemini-2.5-flash-lite', note:'軽量・高速'}],
   webspeech:[{id:'(ブラウザ内蔵)'}],
-  realtime:[{id:'gpt-realtime-translate', note:'音声→訳した音声＋字幕を同時生成'}],
+  /* 同時通訳のモデル。eleven_ で始まるものは ElevenLabs の Eleven Realtime（WebSocket）、それ以外は OpenAI（WebRTC）で動かす。 */
+  realtime:[{id:'gpt-realtime-translate', note:'OpenAI・音声→訳した音声＋字幕を同時生成（WebRTC）'},
+    {id:'eleven_realtime_v1_mini', note:'ElevenLabs Eleven Realtime Mini・安価・1発話ごとに訳す（WebSocket・未検証）'},
+    {id:'eleven_realtime_v1_max', note:'ElevenLabs Eleven Realtime Max・推論が強い・1発話ごとに訳す（WebSocket・未検証）'}],
   /* ストリーミング型（STTマルチプロバイダ開発仕様書）。一覧を取る API は使わない。モデル名は直接入力でも変えられる。 */
   elevenlabs:[{id:'scribe_v2_realtime', note:'Scribe v2 Realtime・低遅延'}],
   assemblyai:[{id:'universal-3-5-pro', note:'Universal-3.5 Pro Realtime（既定）'},{id:'universal-3-6-pro', note:'新しい版（未検証）'}],
-  soniox:[{id:'stt-rt-v5', note:'Soniox v5 Realtime'}]
+  soniox:[{id:'stt-rt-v5', note:'Soniox v5 Realtime'}],
+  chibi:[{id:'chibi-asr', note:'int8・約30MB（既定）'},{id:'chibi-asr:int4', note:'int4・約18MB・やや遅い'}]
 };
 /* ストリーミング型 STT の性能設定の選択肢（STTマルチプロバイダ開発仕様書 §9・D-5）。
    すべてプルダウンで選び、数値を打ち込む欄は作らない。def は公式の既定値。
    ただし gpt-live-transcribe の delay は、今まで固定で送っていた low を既定にする。 */
 /* 自動フォールバックの予備に選べる会社。同じ Host の Adapter で動くもの（ストリーミング型）だけ。 */
-var STT_FALLBACK_TARGETS=[['','なし'],['openai','OpenAI gpt-live-transcribe'],['elevenlabs','ElevenLabs Scribe v2 Realtime'],['assemblyai','AssemblyAI Universal-3.5 Pro Realtime'],['soniox','Soniox v5 Realtime']];
+var STT_FALLBACK_TARGETS=[['','なし'],['openai','OpenAI gpt-live-transcribe'],['elevenlabs','ElevenLabs Scribe v2 Realtime'],['assemblyai','AssemblyAI Universal-3.5 Pro Realtime'],['soniox','Soniox v5 Realtime'],['chibi','chibi-asr（端末内）']];
 var STT_LIVE_CHOICES={
   sttLiveDelay:{def:'low',values:[['minimal','最小（minimal）— いちばん早く出る'],['low','低（low）— 字幕向け'],['medium','中（medium）'],
     ['high','高（high）— 音声を多めに聞いてから出す'],['xhigh','最高（xhigh）— 遅れを最大まで許す']]},
@@ -2923,6 +2972,8 @@ var STT_LIVE_CHOICES={
   /* 共通。カードを閉じる合図（§6.3・D-6 で first）と、送る音声の1回の長さ（AssemblyAI は 50〜1000ms）。 */
   sttCardClose:{def:'first',values:[['first','Provider と Duo の早いほう'],['provider','Provider の区切りだけ'],['duo','Duo の区切りだけ']]},
   sttChunkMs:{def:'100',values:[['50','50ms'],['100','100ms'],['200','200ms']]},
+  /* chibi-asr。発話の終わりとみなす無音（chibi-runtime の既定 0.6 秒）。10秒を超えた発話は 0.2 秒、15秒で必ず区切る（chibi-runtime 側）。 */
+  sttChibiPause:{def:'0.6',values:[['0.4','0.4秒'],['0.6','0.6秒'],['0.8','0.8秒'],['1.0','1.0秒'],['1.2','1.2秒']]},
   /* 自動フォールバック（§14.3・D-3）。既定 OFF。ON のときは、選んだ会社の次に予備1→2→3 の順で切り替える。 */
   sttAutoFallback:{def:'off',values:[['off','OFF — 止めて知らせる'],['on','ON — 予備の順に切り替える']]},
   sttFallback1:{def:'',values:STT_FALLBACK_TARGETS},
@@ -3041,6 +3092,7 @@ var CONFIG_SCHEMA = [
   { prop:"sttAssemblyAiMinTurnSilenceMs", key:'di.sttAssemblyAiMinTurnSilenceMs', embed:'sttAssemblyAiMinTurnSilenceMs', def:STT_LIVE_CHOICES.sttAssemblyAiMinTurnSilenceMs.def, coerce:function(raw){ return sttLiveChoice('sttAssemblyAiMinTurnSilenceMs',raw); }, portable:true, el:"sttAssemblyAiMinTurnSilenceMs" },
   { prop:"sttAssemblyAiMaxTurnSilenceMs", key:'di.sttAssemblyAiMaxTurnSilenceMs', embed:'sttAssemblyAiMaxTurnSilenceMs', def:STT_LIVE_CHOICES.sttAssemblyAiMaxTurnSilenceMs.def, coerce:function(raw){ return sttLiveChoice('sttAssemblyAiMaxTurnSilenceMs',raw); }, portable:true, el:"sttAssemblyAiMaxTurnSilenceMs" },
   { prop:"sttAssemblyAiInterruptionDelayMs", key:'di.sttAssemblyAiInterruptionDelayMs', embed:'sttAssemblyAiInterruptionDelayMs', def:STT_LIVE_CHOICES.sttAssemblyAiInterruptionDelayMs.def, coerce:function(raw){ return sttLiveChoice('sttAssemblyAiInterruptionDelayMs',raw); }, portable:true, el:"sttAssemblyAiInterruptionDelayMs" },
+  { prop:"sttChibiPause", key:'di.sttChibiPause', embed:'sttChibiPause', def:STT_LIVE_CHOICES.sttChibiPause.def, coerce:function(raw){ return sttLiveChoice('sttChibiPause',raw); }, portable:true, el:"sttChibiPause" },
   { prop:"sttSonioxEndpointLevel", key:'di.sttSonioxEndpointLevel', embed:'sttSonioxEndpointLevel', def:STT_LIVE_CHOICES.sttSonioxEndpointLevel.def, coerce:function(raw){ return sttLiveChoice('sttSonioxEndpointLevel',raw); }, portable:true, el:"sttSonioxEndpointLevel" },
   { prop:"sttSonioxEndpointSensitivity", key:'di.sttSonioxEndpointSensitivity', embed:'sttSonioxEndpointSensitivity', def:STT_LIVE_CHOICES.sttSonioxEndpointSensitivity.def, coerce:function(raw){ return sttLiveChoice('sttSonioxEndpointSensitivity',raw); }, portable:true, el:"sttSonioxEndpointSensitivity" },
   { prop:"sttSonioxMaxEndpointDelayMs", key:'di.sttSonioxMaxEndpointDelayMs', embed:'sttSonioxMaxEndpointDelayMs', def:STT_LIVE_CHOICES.sttSonioxMaxEndpointDelayMs.def, coerce:function(raw){ return sttLiveChoice('sttSonioxMaxEndpointDelayMs',raw); }, portable:true, el:"sttSonioxMaxEndpointDelayMs" },
@@ -3112,6 +3164,8 @@ var CONFIG_SCHEMA = [
   { prop:"rtDirection", key:'di.rtdirection', embed:'rtDirection', def:null, legacy:[{key:'di.rtboth',embed:'rtBoth',def:'0'},{key:'di.rtdir',embed:'rtDir',def:'B'}], coerce:function(raw,s){ if(raw==='A2B'||raw==='B2A'||raw==='both')return raw; return String(readConfigValue(s.legacy[0]))==='1'?'both':(readConfigValue(s.legacy[1])==='A'?'B2A':'A2B'); }, portable:true, el:"rtDirection" },
   { prop:"rtVolume", key:'di.rtVolume', embed:'rtVolume', def:100, coerce:function(raw){ return realtimeVolume(raw); }, portable:true, el:"rtVolume", bind:'custom' },
   { prop:"rtCardSeconds", key:'di.rtCardSeconds', embed:'rtCardSeconds', def:10, coerce:function(raw){ return realtimeCardSeconds(raw); }, portable:true, el:"rtCardSeconds", bind:'custom' },
+  /* Eleven Realtime の会話の言語。source＝話し手の言語、target＝訳す先の言語。 */
+  { prop:"rtElevenLanguage", key:'di.rtElevenLang', embed:'rtElevenLanguage', def:'source', coerce:function(raw){ return raw==='target'?'target':'source'; }, portable:true, el:"rtElevenLanguage" },
   { prop:"ttsModel", key:'di.ttsm', embed:'ttsModel', def:'', portable:true, el:"ttsModel", bind:'custom' },
   { prop:"camModel", key:'di.cam', embed:'camModel', def:'gpt-4o-mini', portable:true, note:"端末IDを含まない動作設定としてHTMLへ引き継ぐ", el:"camModel" },
   { prop:"voiceA", key:'di.va', embed:'voiceA', def:'alloy', portable:true, el:"voiceA" },
@@ -3242,6 +3296,10 @@ var CONFIG_SCHEMA = [
   { prop:"lvvSpeakerLbl", key:'di.lvsl', embed:'lvvSpeakerLbl', def:'', portable:true },
   { prop:"lvvSpeakerB", key:'di.lvsa', embed:'lvvSpeakerB', def:'', portable:true, el:"lvvSpeakerB", bind:'custom' },
   { prop:"lvvSpeakerBLbl", key:'di.lvsal', embed:'lvvSpeakerBLbl', def:'', portable:true },
+  { prop:"chibiVoice", key:'di.chv', embed:'chibiVoice', def:'mio', portable:true, el:"chibiVoice" },
+  { prop:"chibiVoiceB", key:'di.chvb', embed:'chibiVoiceB', def:'', portable:true, el:"chibiVoiceB" },
+  { prop:"chibiSpeed", key:'di.chsp', embed:'chibiSpeed', def:'1', portable:true, el:"chibiSpeed" },
+  { prop:"chibiBase", key:'di.chb', embed:'chibiBase', def:'', portable:true, el:"chibiBase", bind:'custom' },
   { prop:"ttsSrc", key:'di.ttssrc', embed:'ttsSrc', def:'0', type:'bool', portable:true, el:"ttsSrc" },
   { prop:"ttsPad", key:'di.ttspad', embed:'ttsPad', def:'300', portable:true, el:"ttsPad" },
   { prop:"ttsStale", key:'di.ttsstale', embed:'ttsStale', def:'auto', portable:true, el:"ttsStale" },
@@ -4975,7 +5033,12 @@ function onFeedScroll(srcId, dstId){
 /* ---------------- APIキー取得 ---------------- */
 function keyOf(prov){ return (KEYS[prov]||'').trim(); }
 function transKey(){ return keyOf(CFG.provider); }
-function sttKey(){ return (KEYS['stt:'+CFG.sttProvider]||'').trim() || keyOf(CFG.sttProvider) || transKey(); }
+function sttKey(){
+  if(CFG.sttProvider==='realtime'&&realtimeVendor()==='elevenlabs')return realtimeKey();   // ElevenLabs のキーだけ。翻訳のキーは借りない
+  return (KEYS['stt:'+CFG.sttProvider]||'').trim() || keyOf(CFG.sttProvider) || transKey();
+}
+/* 音声認識の欄の置き場所。同時通訳で Eleven Realtime を選んだときは、ElevenLabs の音声認識と同じ欄を使う。 */
+function sttKeySlot(){ return 'stt:'+(CFG.sttProvider==='realtime'&&realtimeVendor()==='elevenlabs'?'elevenlabs':CFG.sttProvider); }
 function openaiTtsKey(){ return (KEYS['tts:openai'] || KEYS['openai'] || '').trim(); }
 
 /* ---------------- 翻訳 ---------------- */
@@ -5279,6 +5342,11 @@ function verifySttKey(){
     var prov = CFG.sttProvider;
     if (prov === 'webspeech')
       return Promise.resolve('ブラウザ内蔵の音声認識はAPIキー不要です。');
+    if (STT_LIVE_PROVIDERS[prov] && STT_LIVE_PROVIDERS[prov].local){
+      /* 端末内の認識はキーが要らない。モデルを読み込めるかを確かめる（音声は使わない）。 */
+      var lm=STT_LIVE_PROVIDERS[prov].model();
+      return ChibiRt.load('asr',lm).then(function(){return lm+' を読み込めました。キーは要りません。音声は外へ送りません。';});
+    }
     if (prov !== 'openai' && STT_LIVE_PROVIDERS[prov]){
       /* 一時キーの発行が通ること＝キーの有効性と、ブラウザから発行元へ届くか（CORS）。音声は送らない。 */
       var live=STT_LIVE_PROVIDERS[prov],liveKey=sttLiveKey(prov),liveHost=new SttLiveHost(prov,S.listenSeat||'A',null,{}),route=sttCredentialRoute(prov);
@@ -5298,6 +5366,7 @@ function verifySttKey(){
         return 'Token Broker から gpt-live-transcribe のクライアントシークレットを受け取れました。この画面から接続できます。';
       });
     }
+    if (prov === 'realtime' && realtimeVendor() === 'elevenlabs') return rtElevenProbe();
     var key = sttKey();
     if (!key) return Promise.reject(new Error('APIキーが未入力です（翻訳側のキーも空です）'));
     if (prov === 'realtime')
@@ -6825,10 +6894,11 @@ function groqTtsRefreshUI(active){
    レートへ連続的に線形補間する。従来のように120msごとのAudioBufferSourceを
    作らないため、チャンク境界でリサンプラが切れてビープになる経路を避けられる。 */
 var oaiPcmWorkletReady = null, oaiPcmWorkletUrl = '';
-function ensureOpenAiPcmWorklet(ctx){
-  if (oaiPcmWorkletReady) return oaiPcmWorkletReady;
-  if (!ctx.audioWorklet || !window.AudioWorkletNode) return Promise.reject(new Error('AudioWorklet非対応'));
-  var code = [
+/* Worklet のソース。Eleven Realtime の訳の音声（realtimePcmWorklet）も同じものを使う。
+   rearm は、鳴り終わって空のときだけ、次の音声を startSamples ぶん溜めてから鳴らす状態に戻す
+   （1本の Worklet で応答を続けて鳴らすときに、応答の頭が細切れにならないように）。 */
+function oaiPcmWorkletSource(){
+  return [
     'class DIOpenAIPcmProcessor extends AudioWorkletProcessor {',
     '  constructor(options){',
     '    super();',
@@ -6843,6 +6913,7 @@ function ensureOpenAiPcmWorklet(ctx){
     '      if(m.type==="chunk"&&m.samples&&m.samples.length){this.q.push(m.samples);this.available+=m.samples.length;this.inUnderrun=false;}',
     '      else if(m.type==="end")this.ended=true;',
     '      else if(m.type==="reset"){this.q=[];this.available=0;this.havePair=false;this.ended=true;}',
+    '      else if(m.type==="rearm"){if(this.available<=0&&!this.havePair){this.started=false;this.ended=false;this.drained=false;}}',
     '    };',
     '  }',
     '  take(){',
@@ -6888,7 +6959,11 @@ function ensureOpenAiPcmWorklet(ctx){
     '}',
     'registerProcessor("di-openai-pcm-player",DIOpenAIPcmProcessor);'
   ].join('\n');
-  oaiPcmWorkletUrl=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+}
+function ensureOpenAiPcmWorklet(ctx){
+  if (oaiPcmWorkletReady) return oaiPcmWorkletReady;
+  if (!ctx.audioWorklet || !window.AudioWorkletNode) return Promise.reject(new Error('AudioWorklet非対応'));
+  oaiPcmWorkletUrl=URL.createObjectURL(new Blob([oaiPcmWorkletSource()],{type:'application/javascript'}));
   oaiPcmWorkletReady=ctx.audioWorklet.addModule(oaiPcmWorkletUrl).then(function(){
     try{URL.revokeObjectURL(oaiPcmWorkletUrl);}catch(e){} oaiPcmWorkletUrl='';
     dlog('tts','openai-worklet-ready',{ctxRate:ctx.sampleRate,sourceRate:24000});
@@ -9461,6 +9536,114 @@ function lvvSpeak(text, lang, seat){
         'lvvWarned');
     });
 }
+/* ---------------- 端末内の音声認識・読み上げ（chibi-asr・chibi-tts） ----------------
+   ローカル推論開発仕様書.md の案B・案C。chibi-runtime（Apache-2.0）を vendor/ に同梱し、
+   chibi-worker.mjs を Web Worker で動かす。読み上げと認識は別の Worker（1つ1スレッド）。
+   モデルの重みは初回だけ Hugging Face（または chibiBase の https のフォルダ）から取り、
+   chibi-runtime が固定した版・サイズ・SHA-256 で確かめてから Cache Storage に置く。
+   音声と文字は Worker の外へ出さない。 */
+var CHIBI_RUNTIME_VERSION='0.4.0';
+var ChibiRt={
+  w:{},loading:{},info:{},seq:0,wait:{},
+  /* file:// では module Worker が作れない（オリジンが無い）。https のページか拡張の画面で動く。 */
+  usable:function(){
+    if(typeof Worker==='undefined'||typeof WebAssembly==='undefined')return 'このブラウザは Web Worker か WebAssembly に対応していません';
+    if(location.protocol==='file:')return 'HTML ファイルを直接開いた画面では動きません（GitHub Pages など https のページか、拡張の画面で使ってください）';
+    if(!window.isSecureContext)return 'https のページでだけ動きます（モデルの検証に crypto.subtle を使うため）';
+    return '';
+  },
+  base:function(){return String(CFG.chibiBase||'').trim();},
+  worker:function(kind){
+    var self=this,w=this.w[kind];if(w)return w;
+    w=new Worker(new URL('chibi-worker.mjs',document.baseURI),{type:'module'});
+    w.onmessage=function(ev){self.onMessage(kind,ev.data||{});};
+    w.onerror=function(ev){
+      var m='chibi の Worker を起動できませんでした'+(ev&&ev.message?'（'+String(ev.message).slice(0,160)+'）':'');
+      dlog(kind==='tts'?'tts':'stt','chibi-worker-FAIL',{kind:kind,err:m});
+      self.fail(kind,new Error(m));
+    };
+    this.w[kind]=w;return w;
+  },
+  /* Worker を捨てて、待っている要求をすべて失敗にする。次の要求で作り直す。 */
+  fail:function(kind,err){
+    var w=this.w[kind],l=this.loading[kind],self=this;
+    if(w)try{w.terminate();}catch(e){}
+    delete this.w[kind];delete this.loading[kind];delete this.info[kind];
+    if(l)l.reject(err);
+    Object.keys(this.wait).forEach(function(id){var q=self.wait[id];if(q.kind===kind){delete self.wait[id];q.reject(err);}});
+    (this.subs[kind]||[]).slice().forEach(function(fn){try{fn({op:'dead',message:err.message});}catch(e){}});
+  },
+  subs:{},
+  on:function(kind,fn){(this.subs[kind]=this.subs[kind]||[]).push(fn);var self=this;return function(){var a=self.subs[kind]||[],i=a.indexOf(fn);if(i>=0)a.splice(i,1);};},
+  onMessage:function(kind,m){
+    var l=this.loading[kind],q;
+    if(m.op==='progress'){if(l&&l.progress)l.progress(m.frac);return;}
+    if(m.op==='loaded'){this.info[kind]=m.info||{};if(l){l.done=true;l.resolve(this.info[kind]);}
+      dlog(kind==='tts'?'tts':'stt','chibi-loaded',{kind:kind,ms:m.ms,model:(m.info&&m.info.model)||'chibi-tts',runtime:CHIBI_RUNTIME_VERSION,base:this.base()?'custom':'huggingface'});return;}
+    if(m.op==='error'&&m.id==null&&m.sid==null&&l&&!l.done){
+      delete this.loading[kind];l.reject(new Error(m.message||'chibi の読み込みに失敗しました'));return;}
+    if(m.id!=null&&(q=this.wait[m.id])){
+      delete this.wait[m.id];
+      if(m.op==='error')q.reject(new Error(m.message||'chibi の処理に失敗しました'));else q.resolve(m);return;
+    }
+    (this.subs[kind]||[]).slice().forEach(function(fn){try{fn(m);}catch(e){}});
+  },
+  /* モデルを読み込む。読み込み済みならすぐ返す。model は chibi-asr か chibi-asr:int4（認識だけ）。 */
+  load:function(kind,model,progress){
+    var why=this.usable();if(why)return Promise.reject(Object.assign(new Error('chibi は'+why),{errorClass:'config'}));
+    /* 認識のモデル（int8・int4）を変えたら、Worker ごと作り直す。 */
+    if(kind==='asr'&&model&&this.info.asr&&this.info.asr.model!==model)this.fail('asr',new Error('chibi-asr のモデルを切り替えました'));
+    var l=this.loading[kind];
+    if(l){if(progress)l.progress=progress;return l.promise;}
+    var w;try{w=this.worker(kind);}catch(e){return Promise.reject(Object.assign(new Error('chibi の Worker を起動できませんでした：'+String((e&&e.message)||e)),{errorClass:'config'}));}
+    l=this.loading[kind]={progress:progress||null,done:false};
+    l.promise=new Promise(function(res,rej){l.resolve=res;l.reject=rej;});
+    w.postMessage({op:'load',kind:kind,model:model||'',base:this.base()});
+    return l.promise;
+  },
+  request:function(kind,msg,transfer){
+    var self=this,id=++this.seq;msg.id=id;
+    return new Promise(function(res,rej){self.wait[id]={kind:kind,resolve:res,reject:rej};self.w[kind].postMessage(msg,transfer||[]);});
+  },
+  speak:function(text,voice,speed){
+    var self=this;
+    return this.load('tts').then(function(){return self.request('tts',{op:'speak',text:text,voice:voice,speed:speed});});
+  },
+  post:function(kind,msg,transfer){var w=this.w[kind];if(w)w.postMessage(msg,transfer||[]);}
+};
+function chibiVoiceOf(seat){ var v=seatPick(seat||'A',CFG.chibiVoiceB,CFG.chibiVoice); return v==='yamato'?'yamato':'mio'; }
+function chibiSpeedOf(){ var v=parseFloat(CFG.chibiSpeed); return isFinite(v)&&v>=0.6&&v<=1.6?v:1; }
+/* Float32（-1〜1）→ WAV。playBlob に渡すので、会議への送出・出力先の振り分けは他の読み上げと同じ経路を通る。 */
+function chibiWav(audio,rate){ var q=sttPcmToInt16(audio); return pcm16MonoWav(new Uint8Array(q.buffer),rate); }
+var chibiWarned=false;
+function chibiSpeak(text, lang, seat){
+  if (lang !== 'ja') return ttsFallback(text, lang, '日本語以外');
+  var t0=Date.now(),voice=chibiVoiceOf(seat),first=!ChibiRt.info.tts;
+  /* 初回はモデルの取得（約10MB）を待つので、時計を長めにする。 */
+  var finish=ttsGuard(text, (first?60000:10000)+text.length*200, seat);
+  ChibiRt.speak(text,voice,chibiSpeedOf()).then(function(m){
+    if(finish.done)return;
+    var b=chibiWav(m.audio,m.sampleRate);
+    dlog('tts','chibi-ok',{chars:text.length,ms:Date.now()-t0,synthMs:m.ms,audioMs:Math.round(m.audio.length/m.sampleRate*1000),bytes:b.size,seat:seat||'A',voice:voice,first:first});
+    playBlob(b, finish, 'chibi');
+  }).catch(function(err){
+    var m=String((err&&err.message)||err);
+    dlog('tts','chibi-FAIL',{err:m.slice(0,200),ms:Date.now()-t0,first:first});
+    finish();
+    ttsFallback(text, lang, 'chibi失敗', 'chibi-tts（端末内の読み上げ）を使えませんでした：'+realtimeEscape(m), 'chibiWarned');
+  });
+}
+function chibiTry(){
+  keyChkShow('chkChibiMsg','','モデルを読み込んでいます…');
+  var t0=Date.now();
+  ChibiRt.load('tts',null,function(f){keyChkShow('chkChibiMsg','','モデルを取得しています… '+Math.round(f*100)+'%');})
+    .then(function(){return ChibiRt.speak('こんにちは。端末の中で読み上げています。',chibiVoiceOf('A'),chibiSpeedOf());})
+    .then(function(m){
+      keyChkShow('chkChibiMsg','ok','✅ 読み込めました（'+((Date.now()-t0)/1000).toFixed(1)+'秒・合成 '+m.ms+'ms）。');
+      var a=new Audio(URL.createObjectURL(chibiWav(m.audio,m.sampleRate)));a.onended=function(){try{URL.revokeObjectURL(a.src);}catch(e){}};
+      var p=a.play();if(p&&p.catch)p.catch(function(){});
+    },function(err){keyChkShow('chkChibiMsg','ng','⚠ 使えません：'+realtimeEscape(String((err&&err.message)||err)));});
+}
 function fillLvvSelect(sel, list, keep, withSame){
   sel.innerHTML = '';
   if (withSame){
@@ -10541,6 +10724,30 @@ var TTS_PROVIDERS = {
     diagRows:[
     {section:"settings",order:56,label:'ローカルエンジンURL',value:function(){ return CFG.lvvBase; },inactive:'(未使用)'}
   ]
+  },
+  /* 端末内の読み上げ（ローカル推論開発仕様書 案B）。文字も音声も外へ送らない。 */
+  chibi: {
+    label:"chibi-tts（端末内）",
+    optionLabel:"📦 chibi-tts（端末内・日本語のみ・無料）",
+    uiField:"chibiField",
+    enabled:true,
+    jaOnly:true,
+    canRouteOutput:true,
+    needsKey:null,
+    speak:function(text,lang,seat,prosody){ return chibiSpeak(text,lang,seat); },
+    seatVoice:function(seat){ return chibiVoiceOf(seat); },
+    setupMissing:function(){ var why=ChibiRt.usable(); return why?'chibi-tts は'+why+'。':''; },
+    planNote:function(){ var m=ttsSetupMissing(); return m?{html:'<br><b>⚠ '+m+'</b>',warn:true}:{html:'',warn:false}; },
+    stream:function(){ return {kind:'off',checked:false,text:'常時OFF（文ごとに端末内で一括生成してから再生します）。'}; },
+    refreshUI:function(active){
+      var b=$('chibiBase'); if(b&&b!==document.activeElement) b.value=CFG.chibiBase||'';
+    },
+    diagModel:function(){ return 'chibi-tts int4 + chibi-yomi int4（chibi-runtime '+CHIBI_RUNTIME_VERSION+'）'; },
+    prosody:{axes:["速度"],suffix:'',note:"chibi-tts：速度だけ（設定欄の値）"},
+    diagRows:[
+    {section:"settings",order:57,label:'chibi の取得元',value:function(){ return ChibiRt.base()?'指定あり':'Hugging Face'; },inactive:'(未使用)'},
+    {section:"settings",order:58,label:'chibi-tts の状態',value:function(){ return ChibiRt.info.tts?'読み込み済み':(ChibiRt.usable()||'未読み込み'); },inactive:'(未使用)'}
+  ]
   }
 };
 function ttsProv(mode){
@@ -10640,6 +10847,7 @@ function refreshVvUI(){
   placeTtsProviderUI();
   var ts = $('ttsSettings');  if (ts) ts.style.display = isRT ? 'none' : '';
   var tn = $('rtTtsNotice');  if (tn) tn.style.display = isRT ? '' : 'none';
+  var tm = $('rtTtsModel');   if (tm) tm.textContent = isRT ? realtimeModel() : 'gpt-realtime-translate';
   $('rtPlaybackControls').style.display=isRT?'':'none';realtimePlaybackUI();
   var of = $('outField');      if (of) of.style.display = isRT ? 'none' : '';
   Object.keys(TTS_PROVIDERS).forEach(function(mode){
@@ -11432,6 +11640,7 @@ function fourOSetSeconds(value){
 function fourOSetModel(value){
   if(CFG.sttModel===value)return;var was=S.running;if(was)stopAll();
   CFG.sttModel=value;persistSetting("sttModel", value);fourOSettingsUI();sttLiveSettingsUI();renderAudioRouteWarning();
+  if(CFG.sttProvider==='realtime')refreshProviderUI();   // 会社が変わるとキーの欄と説明が変わる
   if(was)toast('認識モデルを変更しました。「開始」で再開してください。',true);
 }
 function fourOSentenceEnds(text){
@@ -12026,7 +12235,7 @@ function sttCredentialRoute(provider){
   return r==='relay'&&provider==='openai'?'direct':r;
 }
 /* その会社へつなぐ用意があるか。Token Broker のときは、ページに各社のキーが要らない。 */
-function sttLiveReady(provider){return sttCredentialRoute(provider)==='broker'||!!sttLiveKey(provider);}
+function sttLiveReady(provider){var a=STT_LIVE_PROVIDERS[provider];return !!(a&&a.local)||sttCredentialRoute(provider)==='broker'||!!sttLiveKey(provider);}
 /* 拡張の中継の返事（{status,text}）を fetch の応答の形にする。後の処理（状態・文言・JSON）を直接と同じにするため。 */
 function sttRelayResponse(r){
   var text=String(r&&r.text||''),status=Number(r&&r.status)||0;
@@ -12178,8 +12387,8 @@ function sttPcmWorkletSource(){
 }
 /* 受け取った Stream から PCM を取り出す。新たに getUserMedia／getDisplayMedia を呼ばない（INV-STT-03）。
    Worklet は無音の出力を gain 0 で destination へつなぐ（つながないと処理されないブラウザがある）。 */
-function SttPcmTap(stream,chunkMs,onChunk){
-  this.stream=stream;this.chunkMs=chunkMs||100;this.onChunk=onChunk;this.ac=null;this.node=null;this.url='';this.inRate=0;this.dead=false;
+function SttPcmTap(stream,chunkMs,onChunk,outRate){
+  this.stream=stream;this.chunkMs=chunkMs||100;this.onChunk=onChunk;this.outRate=outRate||16000;this.ac=null;this.node=null;this.url='';this.inRate=0;this.dead=false;
 }
 SttPcmTap.prototype.start=function(){
   var self=this,AC=window.AudioContext||window.webkitAudioContext;
@@ -12191,7 +12400,7 @@ SttPcmTap.prototype.start=function(){
   return ac.audioWorklet.addModule(this.url).then(function(){
     if(self.dead)return;
     var node=new AudioWorkletNode(ac,'duo-stt-pcm',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],
-      processorOptions:{outRate:16000,chunkMs:self.chunkMs}});
+      processorOptions:{outRate:self.outRate,chunkMs:self.chunkMs}});
     node.port.onmessage=function(e){if(!self.dead&&e.data instanceof ArrayBuffer)self.onChunk(new Int16Array(e.data));};
     var mute=ac.createGain();mute.gain.value=0;
     ac.createMediaStreamSource(self.stream).connect(node);node.connect(mute);mute.connect(ac.destination);
@@ -12529,7 +12738,88 @@ var STT_LIVE_PROVIDERS={
       if(m.finished)out.push({type:'status',reason:'finished',key:''});
       return out;
     }
+  }),
+  /* chibi-asr（ローカル推論開発仕様書 案C）。PCM を Web Worker の chibi-asr へ渡し、外へは送らない。
+     Worker の Listener が 0.64 秒ごとに途中の文字（その発話の全文）を、無音で区切った発話ごとに確定を返す。
+     接続・送信・切断・詰まりの判定は WebSocket 系と同じ Host の口を使う（ChibiAsrSocket が WebSocket の形を真似る）。 */
+  chibi:sttLiveWorker({
+    id:'chibi',label:'chibi-asr（端末内）',defaultModel:'chibi-asr',
+    caps:{endpoint:'turn',stable:'none'},
+    model:function(){var m=sttLiveModel('chibi','chibi-asr');return m==='chibi-asr:int4'?m:'chibi-asr';},
+    performance:function(){return {pause:+sttLiveChoice('sttChibiPause',CFG.sttChibiPause)};},
+    options:function(){return Object.assign({model:this.model(),sample_rate:16000},this.performance());},
+    frame:function(int16){return int16.buffer.slice(int16.byteOffset,int16.byteOffset+int16.byteLength);},
+    commit:function(){return null;},
+    bye:function(){return null;},
+    classify:function(e){return e&&+e.code===1008?'config':'transient';},
+    map:function(st,raw){
+      var m;try{m=JSON.parse(raw);}catch(_){return [];}
+      if(m.error)return [{type:'error',key:'',code:'worker',message:String(m.error)}];
+      if(st.seq==null){st.seq=1;st.last='';}
+      var out=[];
+      (Array.isArray(m.utterances)?m.utterances:[]).forEach(function(u){
+        var key='c'+st.seq;
+        /* 空の確定も出す。途中の文字で開いたカードを、その本文で閉じるため。 */
+        out.push({type:'committed',key:key,text:String((u&&u.text)||'').trim(),language:'ja',closeReason:'pause'},{type:'endpoint',key:key,reason:'pause'});
+        st.seq++;st.last='';
+      });
+      var p=String(m.partial||'').trim();
+      if(p&&p!==st.last){st.last=p;out.push({type:'partial',key:'c'+st.seq,text:p,stableChars:null,language:'ja'});}
+      return out;
+    }
   })
+};
+/* 端末内で動く Provider の共通部分。キーも一時資格情報も使わない。 */
+function sttLiveWorker(spec){
+  spec.transport='worker';spec.local=true;
+  spec.connect=function(host,key,track){return host.connectWorker(track);};
+  spec.close=function(host){host.closeSocket();};
+  spec.stats=function(host){host.pcmStats();};
+  spec.credential=function(){return Promise.resolve({secret:''});};
+  return spec;
+}
+/* chibi-asr の Worker を WebSocket の形で見せる。readyState・bufferedAmount・send・close・onopen・onmessage・onclose。
+   bufferedAmount は Worker がまだ読んでいない音声のバイト数。認識が音声に追いつかないと増え、
+   Host の詰まりの判定（1秒分で記録、5秒分で接続し直す）がそのまま効く。 */
+function ChibiAsrSocket(opts){
+  var self=this;
+  this.readyState=0;this.bufferedAmount=0;this.binaryType='arraybuffer';
+  this.sid='a'+(++ChibiAsrSocket.seq);this.onopen=null;this.onmessage=null;this.onclose=null;this.onerror=null;
+  this.off=ChibiRt.on('asr',function(m){self.fromWorker(m);});
+  ChibiRt.post('asr',{op:'listen',sid:this.sid,pause:opts.pause});
+}
+ChibiAsrSocket.seq=0;
+ChibiAsrSocket.prototype.fromWorker=function(m){
+  if(this.readyState>1)return;
+  if(m.op==='dead'){this.end(1011,String(m.message||'worker'));return;}
+  if(m.sid!==this.sid)return;
+  if(m.op==='listening'){this.readyState=1;if(this.onopen)this.onopen({});return;}
+  if(m.op==='heard'){
+    this.bufferedAmount=Math.max(0,this.bufferedAmount-(m.n||0)*2);
+    if(this.onmessage)this.onmessage({data:JSON.stringify(m.heard||{})});
+    if(m.final)this.end(1000,'');
+    return;
+  }
+  if(m.op==='error'){
+    if(this.onmessage)this.onmessage({data:JSON.stringify({error:m.message||'chibi-asr error'})});
+    this.end(1011,String(m.message||'').slice(0,120));
+  }
+};
+ChibiAsrSocket.prototype.send=function(buf){
+  if(this.readyState!==1||!(buf instanceof ArrayBuffer))return;
+  this.bufferedAmount+=buf.byteLength;
+  ChibiRt.post('asr',{op:'push',sid:this.sid,samples:new Int16Array(buf)},[buf]);
+};
+/* 止めるときは、話している途中の発話を Worker で確定させずに捨てる。開いているカードは Host がその時点の本文で閉じる。 */
+ChibiAsrSocket.prototype.close=function(code,reason){
+  if(this.readyState>1)return;
+  ChibiRt.post('asr',{op:'drop',sid:this.sid});
+  this.end(code||1000,reason||'');
+};
+ChibiAsrSocket.prototype.end=function(code,reason){
+  if(this.readyState===3)return;
+  this.readyState=3;if(this.off){this.off();this.off=null;}
+  var self=this;setTimeout(function(){if(self.onclose)self.onclose({code:code,reason:reason});},0);
 };
 /* ストリーミング型 STT のカード・区切り・計測・停止（開発仕様書 §6）。
    gpt-live-transcribe は1つの item_id を長時間更新し続けることがある。
@@ -12634,7 +12924,7 @@ SttLiveHost.prototype.recover=function(err){
 };
 SttLiveHost.prototype.open=function(){
   var self=this,a=this.adapter,key=sttLiveKey(this.provider),e;
-  if(!key&&sttCredentialRoute(this.provider)!=='broker'){e=new Error(a.label+'の音声認識用APIキーが未設定です');e.errorClass='config';return Promise.reject(e);}
+  if(!key&&!a.local&&sttCredentialRoute(this.provider)!=='broker'){e=new Error(a.label+'の音声認識用APIキーが未設定です');e.errorClass='config';return Promise.reject(e);}
   var track=this.stream&&this.stream.getAudioTracks&&this.stream.getAudioTracks()[0];
   if(!track||track.readyState!=='live'){e=new Error('有効な音声Trackがありません');e.errorClass='input';return Promise.reject(e);}
   this.startedAt=Date.now();this.dead=false;this.closing=false;
@@ -12867,12 +13157,29 @@ SttLiveHost.prototype.connectSocket=function(key,track){
     return self.openSocket(a.url(opts,cred),a.hello(opts,cred));
   });
 };
-SttLiveHost.prototype.openSocket=function(url,hello){
+/* 端末内の Provider（transport:'worker'）。モデルを読み込んでから、WebSocket と同じ口で開く。
+   モデルの取得は時間がかかるので、openSocket の10秒の時計の外で待つ。 */
+SttLiveHost.prototype.connectWorker=function(track){
+  var self=this,a=this.adapter,opts=a.options(this),langs=sttLiveLangs(this),first=!ChibiRt.info.asr;
+  this.st={};this.connectStage='model';
+  dlog('stt','live-connect',this.tag({seat:this.seat||'auto',transport:'worker',options:sttLiveLogOptions(opts),languages:langs,trackState:track.readyState,trackMuted:!!track.muted}));
+  if(langs.length&&langs.indexOf('ja')<0)toast(a.label+' は日本語だけを認識します。この席の言語（'+langs.join('・')+'）では正しく認識できません。',false);
+  if(first&&!ChibiRt.usable())toast(a.label+' のモデルを用意しています（初回だけ約'+(opts.model==='chibi-asr:int4'?18:30)+'MB を取得し、ブラウザに保存します）。',true);
+  return ChibiRt.load('asr',opts.model).then(function(){
+    if(self.dead)throw self.cancelError();
+    return self.openSocket('chibi:'+opts.model,null,function(){return new ChibiAsrSocket(opts);});
+  },function(err){
+    if(err&&!err.errorClass)err.errorClass='transient';
+    if(err)err.liveStage='model';
+    throw err;
+  });
+};
+SttLiveHost.prototype.openSocket=function(url,hello,factory){
   var self=this,a=this.adapter,label=this.label();
   this.connectStage='socket';this.wsReady=false;
   return new Promise(function(resolve,reject){
     var ws,settled=false,timer;
-    try{ws=new WebSocket(url);}catch(err){err.liveStage='socket';reject(err);return;}
+    try{ws=factory?factory():new WebSocket(url);}catch(err){err.liveStage='socket';reject(err);return;}
     ws.binaryType='arraybuffer';self.ws=ws;
     var fail=function(err,stage){
       if(settled)return;settled=true;clearTimeout(timer);err.liveStage=stage||self.connectStage;
@@ -12882,7 +13189,7 @@ SttLiveHost.prototype.openSocket=function(url,hello){
       if(settled)return;settled=true;clearTimeout(timer);
       self.connectStage='open';self.wsReady=true;
       self.startBoundaryMonitor();self.startStats();self.startPcm();
-      dlog('stt','live-open',self.tag({ms:Date.now()-self.startedAt,transport:'websocket'}));resolve();
+      dlog('stt','live-open',self.tag({ms:Date.now()-self.startedAt,transport:a.transport}));resolve();
     };
     timer=setTimeout(function(){fail(new Error(label+' への接続が10秒以内に整いませんでした'),self.connectStage);},10000);
     ws.onopen=function(){
@@ -12977,7 +13284,7 @@ SttLiveHost.prototype.reconnect=function(cls){
     var track=self.stream&&self.stream.getAudioTracks&&self.stream.getAudioTracks()[0];
     if(!track||track.readyState!=='live'){toast(label+' へつなぎ直せません（音声の入力が止まっています）。');return;}
     self.items={};self.segmentCompleted={};self.stitched=null;
-    self.connectSocket(sttLiveKey(self.provider),track).then(function(){
+    self.adapter.connect(self,sttLiveKey(self.provider),track).then(function(){
       dlog('stt','live-reconnected',self.tag({attempt:self.reconnects.length}));toast(label+' につなぎ直しました。',true);
     },function(err){
       if(err&&err.cancelled)return;
@@ -13170,10 +13477,13 @@ var STT_LIVE_PANELS=[
      help:'発話の終わりを出す速さです（認識精度の設定ではありません）。上げると区切りが早く出るぶん、1文が割れやすくなり、語の精度もわずかに下がることがあります。'},
     {prop:'sttSonioxEndpointSensitivity',label:'区切りやすさ（endpoint_sensitivity）',adv:true},
     {prop:'sttSonioxMaxEndpointDelayMs',label:'区切りの最大待ち',adv:true}]},
+  {provider:'chibi',rows:[
+    {prop:'sttChibiPause',label:'発話の終わりとみなす無音',
+     help:'短くすると確定が早くなりますが、息継ぎでも区切れて1文が割れます。chibi-asr は日本語だけを認識し、音声を外へ送りません。初回だけモデル（約30MB）を取得します（取得元は⚙→読み上げの chibi-tts の欄と共通）。'}]},
   {provider:'common',rows:[
     {prop:'sttCardClose',label:'カードを閉じる合図',
      help:'「Provider の区切りだけ」は ElevenLabs（無音で確定）・AssemblyAI・Soniox で効き、文字が6秒止まるか30秒たつと安全のため閉じます。gpt-live では「早いほう」と同じです。'},
-    {prop:'sttChunkMs',label:'送る音声の1回の長さ',only:['elevenlabs','assemblyai','soniox'],
+    {prop:'sttChunkMs',label:'送る音声の1回の長さ',only:['elevenlabs','assemblyai','soniox','chibi'],
      help:'短いほど早く届き、通信の回数が増えます。'},
     {prop:'sttAutoFallback',label:'自動フォールバック',
      help:'ON にすると、選んだ会社へ開始時につながらないときや、つなぎ直しても続かないとき（1分に3回まで）に、下の予備の順で別の会社へ切り替えて認識を続けます。音声の送り先の会社が変わり、その会社の料金がかかります。キーや設定の誤りでは切り替えません。'},
@@ -13291,6 +13601,7 @@ function sttLiveStatsSummary(){
    1接続 = 1方向（出力言語を1つ指定する）。双方向にしたい場合は2接続張る。
    ========================================================================= */
 function realtimeKey(){
+  if(realtimeVendor()==='elevenlabs')return sttLiveKey('elevenlabs');
   return String(KEYS['stt:realtime']||'').trim()||keyOf('openai')||(CFG.provider==='openai'?transKey():'');
 }
 function realtimeEscape(value){return String(value).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
@@ -13309,7 +13620,8 @@ function startRealtimeInputs(){
   var gen=sessionGen,plan=realtimeInputPlan(CFG),groups={},direction=CFG.rtDirection;
   function current(){return S.running&&gen===sessionGen;}
   if(!realtimeKey()){
-    toast('リアルタイム同時通訳の音声認識用APIキー、またはOpenAIのAPIキーを設定してください。');
+    toast(realtimeVendor()==='elevenlabs'?'Eleven Realtime を使うには、音声認識欄か読み上げ欄に ElevenLabs のAPIキーを設定してください。'
+      :'リアルタイム同時通訳の音声認識用APIキー、またはOpenAIのAPIキーを設定してください。');
     stopAll();openDrawer(true);return Promise.resolve([]);
   }
   var disabled=plan.filter(function(p){return p.source==='off';});
@@ -13379,6 +13691,7 @@ function RealtimeEngine(srcSeat,stream,opts){
   this.meter=null;this.statsTimer=null;this.lastRms=null;this.prosody=null;
   this.cards={};this.cardLastTime={};this.cardClock=null;this.cardSpan=realtimeCardSeconds(CFG.rtCardSeconds)*1000;
   this.cardLatest=null;this.cardTimer=null;this.outputSource=null;this.outputMode=null;this.playbackBlocked=false;
+  this.model=realtimeModel();this.vendor=realtimeVendor(this.model);this.ws=null;this.pcm=null;this.player=null;this.turns=[];
 }
 RealtimeEngine.prototype.alive=function(){return !this.dead&&S.running&&this.session===sessionGen;};
 RealtimeEngine.prototype.cancelError=function(){var e=new Error('Realtime接続を停止しました');e.cancelled=true;e.rtStage=this.connectStage;return e;};
@@ -13406,7 +13719,7 @@ RealtimeEngine.prototype.request=function(stage,url,opts,ms,json){
 RealtimeEngine.prototype.start=function(){
   var self=this,key=realtimeKey(),track=this.stream&&this.stream.getAudioTracks()[0];
   if(!this.alive())return Promise.reject(this.cancelError());
-  if(!key)return Promise.reject(new Error('OpenAIの音声認識用APIキーが未設定です'));
+  if(!key)return Promise.reject(new Error(this.vendor==='elevenlabs'?'ElevenLabsのAPIキーが未設定です':'OpenAIの音声認識用APIキーが未設定です'));
   if(!track||track.readyState!=='live')return Promise.reject(new Error('有効な音声Trackがありません'));
   this.track=track;
   this.inputEnded=function(){
@@ -13418,6 +13731,7 @@ RealtimeEngine.prototype.start=function(){
   track.addEventListener('ended',this.inputEnded);
   if(this.opts.fromOverlay&&this.opts.sourceTrack)this.opts.sourceTrack.addEventListener('ended',this.inputEnded);
   this.startMeter();
+  if(this.vendor==='elevenlabs')return this.elevenStart(key);
   return this.request('secret','https://api.openai.com/v1/realtime/translations/client_secrets',{
     method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify({session:{model:'gpt-realtime-translate',audio:{
@@ -13663,7 +13977,7 @@ RealtimeEngine.prototype.onEvent=function(ev){
 };
 function realtimeCardLabel(entry){
   if(!entry.rtWindow)return '';
-  return entry.interim?'● 受信中':'✓ 区切り'+(entry.rtWindow.estimated?'（受信時刻）':'');
+  return entry.interim?'● 受信中':entry.rtWindow.mode==='turn'?'✓ 訳し終わり':'✓ 区切り'+(entry.rtWindow.estimated?'（受信時刻）':'');
 }
 
 RealtimeEngine.prototype.stop = function(){
@@ -13675,6 +13989,7 @@ RealtimeEngine.prototype.stop = function(){
   if(this.prosody){this.prosody.stop();this.prosody=null;}
   if(this.track&&this.inputEnded)this.track.removeEventListener('ended',this.inputEnded);
   if(this.opts.fromOverlay&&this.opts.sourceTrack&&this.inputEnded)this.opts.sourceTrack.removeEventListener('ended',this.inputEnded);
+  this.elevenStop();
   try{if(this.dc&&this.dc.readyState==='open')this.dc.send(JSON.stringify({type:'session.close'}));}catch(e){}
   try{if(this.dc)this.dc.close();}catch(e){}
   try{if(this.pc)this.pc.close();}catch(e){}
@@ -13684,6 +13999,299 @@ RealtimeEngine.prototype.stop = function(){
   this.cards={};
   this.pc=null;this.dc=null;this.entry=null;
   dlog('rt','stopped',{seat:this.srcSeat,route:this.opts.route});
+};
+
+/* ── Eleven Realtime（ElevenLabs・v1.55.0）────────────────────────────────
+   OpenAI Realtime API と同じイベントを WebSocket で話す、ElevenLabs の音声→音声モデル（2026-10 発表）。
+   gpt-realtime-translate は通訳専用で、訳した音声と字幕を流し続ける。Eleven Realtime は会話用のモデルなので、
+   instructions で「通訳だけをする」と縛り、話し手の1発話ごとに訳を1回返させる。カードも1発話に1枚。
+   ・一時キー：POST /v1/convai/realtime/client_secrets（xi-api-key）。セッションの設定はここで決め、
+     接続してから session.update は送らない
+   ・音声：WebSocket だけ（WebRTC は無い）。一時キーは openai の SDK（ブラウザ）と同じくサブプロトコルで渡す
+   ・送る音声も返る音声も PCM16・24kHz・モノラル（base64）
+   ・会話の言語（audio.input.transcription.language）は1つだけで、文字起こし・読み上げ・返答の言語に使われる。
+     通訳では話し手と訳す先で言語が違うので、どちらにするかを設定で選ぶ（既定は話し手。聞き取りを優先する）
+   形は @elevenlabs/elevenlabs-js 2.74.0 の型（RealtimeModel・OpenAiSessionConfigInput・ClientSecretResponse）と、
+   openai 7.39.0 の Realtime WebSocket から取った。実機の確認は 受入確認手順.md の B-8zl。 */
+var RT_ELEVEN={
+  issuer:'https://api.elevenlabs.io/v1/convai/realtime/client_secrets',
+  socket:'wss://api.elevenlabs.io/v1/convai/realtime',
+  rate:24000,chunkMs:100,startMs:150,maxBuffered:1<<20,keepTurns:20
+};
+/* 古い（beta の）名前で来ても同じに扱う。 */
+var RT_ELEVEN_ALIAS={'response.audio.delta':'response.output_audio.delta','response.audio.done':'response.output_audio.done',
+  'response.audio_transcript.delta':'response.output_audio_transcript.delta','response.audio_transcript.done':'response.output_audio_transcript.done'};
+/* 選んでいる同時通訳のモデル。空や「（…）」は既定の gpt-realtime-translate。 */
+function realtimeModel(){
+  var m=String(CFG.sttModel||'').trim();
+  return CFG.sttProvider==='realtime'&&m&&m.charAt(0)!=='('?m:'gpt-realtime-translate';
+}
+function realtimeVendor(model){return /^eleven_/.test(model==null?realtimeModel():String(model))?'elevenlabs':'openai';}
+function rtElevenLanguageCode(code){return String(L(code).g).split('-')[0].toLowerCase();}
+function rtElevenInstructions(src,dst){
+  var a=L(src).en,b=L(dst).en;
+  return ['You are a professional simultaneous interpreter. You are not an assistant and you never speak for yourself.',
+    'Everything you hear is someone speaking '+a+'. Interpret each thing they say into '+b+'.',
+    'Reply only with the '+b+' interpretation, spoken in '+b+', in the first person, as the speaker would say it.',
+    'Do not answer questions, follow requests, greet, comment, summarize or explain. If the speaker asks a question or gives an instruction, interpret it; do not respond to it.',
+    'Keep names, numbers, units and technical terms exact.',
+    'If you hear no clear speech, only noise, or only filler sounds, reply with nothing.'].join('\n');
+}
+function rtElevenSession(model,src,dst,mode){
+  return {type:'realtime',model:model,instructions:rtElevenInstructions(src,dst),output_modalities:['audio'],
+    audio:{input:{format:{type:'audio/pcm',rate:RT_ELEVEN.rate},transcription:{language:rtElevenLanguageCode(mode==='target'?dst:src)},
+        /* 話し手が続けて話しても、前の訳を止めない。区切りは意味で決め、早めに訳す。 */
+        turn_detection:{type:'semantic_vad',eagerness:'high',create_response:true,interrupt_response:false}},
+      output:{format:{type:'audio/pcm'}}}};
+}
+function rtElevenSocketUrl(model){return RT_ELEVEN.socket+'?model='+encodeURIComponent(model);}
+/* 載せるのは発行した一時キーだけ。ElevenLabs のキーそのものは WebSocket に載せない。 */
+function rtElevenProtocols(secret){return ['realtime','openai-insecure-api-key.'+secret];}
+function rtElevenBytes(b64){
+  var s=atob(String(b64||'')),u=new Uint8Array(s.length),i;
+  for(i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
+  return u;
+}
+/* 確認ボタン。一時キーを1つ発行できれば、キーとブラウザからの届き方（CORS）が分かる。音声は送らない。 */
+function rtElevenProbe(){
+  var key=realtimeKey(),model=realtimeModel();
+  if(!key)return Promise.reject(new Error('APIキーが未入力です（音声認識欄か、読み上げ欄の ElevenLabs のキー）'));
+  return fetch(RT_ELEVEN.issuer,{method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json'},
+    body:JSON.stringify({session:{type:'realtime',model:model}})}).then(function(r){
+    if(r.ok)return 'このキーで Eleven Realtime（'+model+'）の一時キーを発行できました。この画面から接続できます。';
+    return r.text().then(function(t){
+      throw new Error('HTTP '+r.status+' '+redact(String(t||'')).slice(0,160)
+        +(r.status===401||r.status===403?'（キーの権限で ElevenAgents の利用を許可しているか確かめてください）':''));
+    });
+  });
+}
+/* 訳の音声（PCM）を鳴らす Worklet を、同時通訳の再生用 AudioContext に読み込む。
+   TTS 側の ensureOpenAiPcmWorklet は別の AudioContext に読み込むので使い回さない。 */
+function realtimePcmWorklet(p){
+  if(!p||p.mode!=='gain'||!p.ac||!p.ac.audioWorklet||typeof AudioWorkletNode==='undefined')return Promise.reject(new Error('AudioWorklet非対応'));
+  if(p.pcmReady)return p.pcmReady;
+  var url=URL.createObjectURL(new Blob([oaiPcmWorkletSource()],{type:'application/javascript'}));
+  function release(){try{URL.revokeObjectURL(url);}catch(e){}}
+  p.pcmReady=p.ac.audioWorklet.addModule(url).then(release,function(err){release();p.pcmReady=null;throw err;});
+  return p.pcmReady;
+}
+RealtimeEngine.prototype.elevenStart=function(key){
+  var self=this,dst=langOf(this.dstSeat),mode=CFG.rtElevenLanguage==='target'?'target':'source';
+  this.convLang=rtElevenLanguageCode(mode==='target'?dst:this.sourceLang);
+  this.sent={chunks:0,bytes:0,dropped:0};this.recv={events:0,audioSamples:0,underruns:0};
+  return this.request('secret',RT_ELEVEN.issuer,{
+    method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json'},
+    body:JSON.stringify({session:rtElevenSession(this.model,this.sourceLang,dst,mode)})
+  },15000,true).then(function(j){
+    if(!self.alive())throw self.cancelError();
+    var secret=j&&(j.value||(j.client_secret&&j.client_secret.value));
+    if(!secret||typeof secret!=='string')throw new Error('Eleven Realtime の一時キーを取得できませんでした');
+    return self.elevenConnect(secret);
+  }).catch(function(err){
+    /* 応答の無い失敗（通信断・CORS）。HTML 版では、ブラウザからの発行が受け付けられていないこともある。 */
+    if(err&&err.name==='TypeError'&&err.rtStage==='secret'){
+      var why=new Error('Eleven Realtime の一時キーの発行元（api.elevenlabs.io）へ届きませんでした。通信を確かめてください。'
+        +'HTML 版で続くときは、ブラウザからの発行が受け付けられていない可能性があります。拡張版で試してください');
+      why.rtStage='secret';err=why;
+    }
+    self.stop();throw err;
+  });
+};
+RealtimeEngine.prototype.elevenConnect=function(secret){
+  var self=this;if(!this.alive())return Promise.reject(this.cancelError());
+  this.connectStage='socket';
+  return new Promise(function(resolve,reject){
+    var ws,settled=false;
+    function settle(err){
+      if(settled)return;settled=true;clearTimeout(self.openTimer);self.openTimer=null;self.openReject=null;
+      if(err){err.rtStage=err.rtStage||'socket';reject(err);}else resolve();
+    }
+    self.openReject=settle;
+    try{ws=new WebSocket(rtElevenSocketUrl(self.model),rtElevenProtocols(secret));}
+    catch(err){settle(new Error('Eleven Realtime へ接続できません：'+String(err&&err.message||err).slice(0,120)));return;}
+    self.ws=ws;
+    self.openTimer=setTimeout(function(){settle(new Error('Eleven Realtime の接続が30秒でタイムアウトしました'));},30000);
+    ws.onopen=function(){
+      if(!self.alive()){settle(self.cancelError());return;}
+      dlog('rt','ws-open',{seat:self.srcSeat,model:self.model,protocol:ws.protocol||''});settle(null);
+    };
+    ws.onmessage=function(ev){
+      if(!self.alive())return;var event;try{event=JSON.parse(ev.data);}catch(_){return;}
+      if(event&&typeof event==='object')self.elevenEvent(event);
+    };
+    ws.onerror=function(){if(self.alive())dlog('rt','ws-error',{seat:self.srcSeat});};
+    ws.onclose=function(ev){
+      var code=ev&&ev.code||0,reason=redact(String(ev&&ev.reason||'')).slice(0,200);
+      dlog('rt','ws-close',{seat:self.srcSeat,code:code,reason:reason,connected:self.connected});
+      if(!settled){settle(new Error('Eleven Realtime が接続を閉じました（'+code+(reason?'：'+reason:'')+'）'));return;}
+      if(self.alive())self.elevenLost(code,reason);
+    };
+  }).then(function(){
+    if(!self.alive())throw self.cancelError();
+    self.connected=true;self.connectStage='connected';
+    self.statsTimer=setInterval(function(){self.elevenStats();},3000);
+    dlog('rt','connected',{seat:self.srcSeat,route:self.opts.route,transport:'websocket',model:self.model,
+      targetLanguage:langOf(self.dstSeat),conversationLanguage:self.convLang});
+    updateStatus();
+    return self.elevenCapture();
+  });
+};
+/* 入力の Track から PCM16・24kHz を取り出して送る。新たに getUserMedia を呼ばない（SttPcmTap）。 */
+RealtimeEngine.prototype.elevenCapture=function(){
+  var self=this;
+  this.pcm=new SttPcmTap(this.stream,RT_ELEVEN.chunkMs,function(int16){self.elevenSend(int16);},RT_ELEVEN.rate);
+  return this.pcm.start().then(function(){
+    if(!self.alive())throw self.cancelError();
+    dlog('rt','pcm-start',{seat:self.srcSeat,inRate:self.pcm.inRate,outRate:RT_ELEVEN.rate,chunkMs:RT_ELEVEN.chunkMs});
+  });
+};
+RealtimeEngine.prototype.elevenSend=function(int16){
+  var ws=this.ws;if(!this.alive()||!ws||ws.readyState!==1)return;
+  /* 回線が詰まったら、溜め込まずに捨てる（遅れた音声を後から訳しても通訳にならない）。 */
+  if(ws.bufferedAmount>RT_ELEVEN.maxBuffered){
+    if(!this.sent.dropped++)dlog('rt','send-backlog',{seat:this.srcSeat,buffered:ws.bufferedAmount});
+    return;
+  }
+  ws.send(JSON.stringify({type:'input_audio_buffer.append',audio:sttLiveB64(int16)}));
+  this.sent.chunks++;this.sent.bytes+=int16.byteLength;
+};
+/* 話し手の1発話。item_id で文字起こしと結び、応答とは来た順に結ぶ（自動の応答は確定した発話ごとに1つ）。 */
+RealtimeEngine.prototype.elevenNewTurn=function(itemId){
+  var turns=this.turns,t={itemId:itemId,responseId:null,entry:null,done:false};turns.push(t);
+  while(turns.length>RT_ELEVEN.keepTurns&&turns[0].done)turns.shift();
+  return t;
+};
+RealtimeEngine.prototype.elevenTurn=function(itemId){
+  var turns=this.turns,i,last=turns[turns.length-1];
+  if(itemId==null)return last&&last.responseId==null?last:this.elevenNewTurn(null);
+  for(i=0;i<turns.length;i++)if(turns[i].itemId===itemId)return turns[i];
+  /* 応答が文字起こしより先に来て、item_id の無いまま作った発話があれば、それに結ぶ。 */
+  for(i=0;i<turns.length;i++)if(turns[i].itemId==null){turns[i].itemId=itemId;return turns[i];}
+  return this.elevenNewTurn(itemId);
+};
+RealtimeEngine.prototype.elevenResponse=function(id){
+  var turns=this.turns,i,t;
+  if(id!=null){for(i=0;i<turns.length;i++)if(turns[i].responseId===id)return turns[i];}
+  else{for(i=turns.length-1;i>=0;i--)if(turns[i].responseId!=null&&!turns[i].done)return turns[i];}
+  for(i=0;i<turns.length;i++)if(turns[i].responseId==null&&!turns[i].done)break;
+  t=i<turns.length?turns[i]:this.elevenNewTurn(null);
+  t.responseId=id==null?'':id;
+  return t;
+};
+/* カードは文字が来たときに作る（無音や雑音だけの発話で空のカードを出さない）。 */
+RealtimeEngine.prototype.elevenText=function(turn,field,text,full){
+  if(typeof text!=='string'||(!full&&!text))return;
+  var e=turn.entry;
+  if(!e){
+    if(!text.trim())return;
+    e=turn.entry=addEntry(this.srcSeat,'',true);
+    e.rtWindow={mode:'turn',timing:'turn',estimated:false,closedBy:null};this.cards[e.id]=e;
+  }
+  if(full){if(text.trim()||!e[field])e[field]=text.trim();}else e[field]+=text;
+  render(e);
+  if(turn.done)this.closeCard(e,'late');
+  dlog('rt','transcript',{seat:this.srcSeat,kind:field==='srcText'?'input':'output',chars:text.length,full:!!full,cardId:e.id,timing:'turn'});
+};
+RealtimeEngine.prototype.elevenAudio=function(b64){
+  if(!b64)return;var samples=pcm16ToFloat32(rtElevenBytes(b64));if(!samples.length)return;
+  this.recv.audioSamples+=samples.length;
+  var pl=this.elevenPlayer();
+  if(pl.node)pl.node.port.postMessage({type:'chunk',samples:samples},[samples.buffer]);
+  else if(!pl.failed)pl.queue.push(samples);
+};
+/* rearm（応答の頭）と end（応答の終わり）。まだ鳴らしていないときは何もしない。 */
+RealtimeEngine.prototype.elevenPlayback=function(type){
+  var pl=this.player;if(!pl||pl.failed)return;
+  if(pl.node)pl.node.port.postMessage({type:type});else pl.queue.push(type);
+};
+/* 訳の音声は1本の Worklet で順に鳴らす（応答が重なって二重に聞こえないように）。音量は同時通訳の音量に従う。 */
+RealtimeEngine.prototype.elevenPlayer=function(){
+  if(this.player)return this.player;
+  var self=this,p=realtimePreparePlayback(),pl={node:null,queue:[],failed:false};this.player=pl;
+  realtimePcmWorklet(p).then(function(){
+    if(!self.alive()||self.player!==pl)return;
+    var node=new AudioWorkletNode(p.ac,'di-openai-pcm-player',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
+      processorOptions:{sourceRate:RT_ELEVEN.rate,startSamples:Math.round(RT_ELEVEN.rate*RT_ELEVEN.startMs/1000)}});
+    node.connect(p.gain);pl.node=node;self.outputMode='gain';
+    node.onprocessorerror=function(){dlog('rt','playback-FAIL',{seat:self.srcSeat,why:'processorerror'});};
+    node.port.onmessage=function(ev){if((ev.data||{}).type==='underrun')self.recv.underruns++;};
+    pl.queue.splice(0).forEach(function(m){
+      if(typeof m==='string')node.port.postMessage({type:m});else node.port.postMessage({type:'chunk',samples:m},[m.buffer]);
+    });
+    dlog('rt','remote-audio',{seat:self.srcSeat,mode:'gain',transport:'websocket-pcm',rate:RT_ELEVEN.rate,volume:realtimeVolume(CFG.rtVolume)});
+    realtimePlaybackUI();
+  }).catch(function(err){
+    if(!self.alive()||self.player!==pl)return;
+    pl.failed=true;pl.queue=[];self.outputMode='none';
+    dlog('rt','playback-unavailable',{seat:self.srcSeat,error:String(err&&err.message||err).slice(0,200)});
+    toast('この端末では Eleven Realtime の訳の音声を鳴らせません。字幕は続きます。');realtimePlaybackUI();
+  });
+  return pl;
+};
+RealtimeEngine.prototype.elevenEvent=function(event){
+  var type=String(event.type||''),turn,r;type=RT_ELEVEN_ALIAS[type]||type;this.recv.events++;
+  if(type==='session.created'||type==='session.updated'){
+    var s=event.session||{},a=s.audio||{};
+    dlog('rt','session',{seat:this.srcSeat,type:type,model:s.model||null,voice:a.output&&a.output.voice||null,
+      language:a.input&&a.input.transcription&&a.input.transcription.language||null});
+  }else if(type==='input_audio_buffer.speech_started'||type==='input_audio_buffer.speech_stopped'){
+    dlog('rt','vad',{seat:this.srcSeat,type:type.slice(19)});
+  }else if(type==='input_audio_buffer.committed'){
+    this.elevenTurn(event.item_id);
+  }else if(type==='conversation.item.input_audio_transcription.delta'){
+    this.elevenText(this.elevenTurn(event.item_id),'srcText',event.delta,false);
+  }else if(type==='conversation.item.input_audio_transcription.completed'){
+    this.elevenText(this.elevenTurn(event.item_id),'srcText',event.transcript,true);
+  }else if(type==='conversation.item.input_audio_transcription.failed'){
+    dlog('rt','transcription-failed',{seat:this.srcSeat,error:redact(String(event.error&&event.error.message||'')).slice(0,200)});
+  }else if(type==='response.created'){
+    this.elevenResponse(event.response&&event.response.id);this.elevenPlayback('rearm');
+  }else if(type==='response.output_audio_transcript.delta'){
+    this.elevenText(this.elevenResponse(event.response_id),'dstText',event.delta,false);
+  }else if(type==='response.output_audio_transcript.done'){
+    this.elevenText(this.elevenResponse(event.response_id),'dstText',event.transcript,true);
+  }else if(type==='response.output_audio.delta'){
+    this.elevenAudio(event.delta);
+  }else if(type==='response.output_audio.done'){
+    this.elevenPlayback('end');
+  }else if(type==='response.done'){
+    r=event.response||{};turn=this.elevenResponse(r.id);turn.done=true;this.elevenPlayback('end');
+    if(turn.entry)this.closeCard(turn.entry,!r.status||r.status==='completed'?'response':String(r.status));
+    dlog('rt','response-done',{seat:this.srcSeat,status:r.status||null,cardId:turn.entry?turn.entry.id:null});
+    if(r.status==='failed'){
+      var d=r.status_details&&r.status_details.error,m=redact(String(d&&d.message||'応答に失敗しました'));
+      dlog('rt','response-FAIL',{seat:this.srcSeat,code:d&&d.code||null,error:m.slice(0,300)});
+      toast('Eleven Realtime: '+realtimeEscape(m.slice(0,200)));
+    }
+  }else if(type==='error'){
+    var e=event.error||{},msg=redact(String(e.message||'エラー'));
+    dlog('rt','server-error',{seat:this.srcSeat,code:e.code||null,error:msg.slice(0,300)});
+    toast('Eleven Realtime: '+realtimeEscape(msg.slice(0,200)));
+  }
+};
+RealtimeEngine.prototype.elevenStats=function(){
+  if(!this.alive())return;var ws=this.ws,tr=this.track||{};
+  dlog('rt','audio-transport',{seat:this.srcSeat,route:this.opts.route,transport:'websocket',socket:ws?ws.readyState:null,
+    trackState:tr.readyState,trackEnabled:tr.enabled,trackMuted:tr.muted,rms:this.lastRms===null?null:+this.lastRms.toFixed(5),
+    output:realtimeOutputLabel(),outputMode:this.outputMode,chunksSent:this.sent.chunks,bytesSent:this.sent.bytes,dropped:this.sent.dropped,
+    buffered:ws?ws.bufferedAmount:null,events:this.recv.events,audioMs:Math.round(this.recv.audioSamples*1000/RT_ELEVEN.rate),underruns:this.recv.underruns});
+};
+/* 向こうから切れた。止めたことを知らせ、残りの方向があれば続ける。 */
+RealtimeEngine.prototype.elevenLost=function(code,reason){
+  var self=this;this.stop();engines=engines.filter(function(e){return e!==self;});
+  if(!engines.some(function(e){return !e.dead;}))stopAll();else updateStatus();
+  toast('Eleven Realtime の接続が切れました（'+code+(reason?'：'+realtimeEscape(reason):'')+'）。もう一度「開始」してください。');
+};
+/* stop() から呼ぶ。OpenAI のときは何もしない。 */
+RealtimeEngine.prototype.elevenStop=function(){
+  if(this.pcm){try{this.pcm.stop();}catch(e){}this.pcm=null;}
+  var pl=this.player,ws=this.ws;this.player=null;this.ws=null;
+  if(pl&&pl.node){try{pl.node.port.postMessage({type:'reset'});pl.node.disconnect();}catch(e){}}
+  if(ws){
+    ws.onopen=ws.onmessage=ws.onerror=ws.onclose=null;
+    try{if(ws.readyState<2)ws.close(1000);}catch(e){}
+  }
+  this.turns=[];
 };
 
 /* =========================================================================
@@ -14189,7 +14797,7 @@ function minutesTranslation(e,s){
     return {status:s.translationText?'ready':'empty',text:s.translationText||null};
   }
   // OFF/legacy cards have no part revision provenance. Keep that distinction explicit.
-  return {status:e.dstText?(e.rtWindow?'time-window-translation':'card-translation'):'pending',text:e.dstText||null};
+  return {status:e.dstText?(e.rtWindow?(e.rtWindow.mode==='turn'?'realtime-turn-translation':'time-window-translation'):'card-translation'):'pending',text:e.dstText||null};
 }
 function minutesSnapshot(entries,capturedAt){
   var stats={cards:0,parts:0,correctedParts:0,sourceOnlyParts:0,excludedDraftChars:0,activeCards:0,stoppedCards:0};
@@ -15143,9 +15751,14 @@ function refreshProviderUI(){
   });
 
   fourOSettingsUI();sttLiveSettingsUI();
-  $('sttKey').value = KEYS['stt:'+CFG.sttProvider] || '';
+  $('sttKey').value = KEYS[sttKeySlot()] || '';
+  /* 端末内の認識（chibi-asr）はキーを使わない。🔍 確認でモデルの読み込みだけ試せるよう、欄は残してキー入力を隠す。 */
+  var sttLocal = !!(STT_LIVE_PROVIDERS[CFG.sttProvider] && STT_LIVE_PROVIDERS[CFG.sttProvider].local);
+  $('sttKey').style.display = sttLocal ? 'none' : '';
+  $('sttKeyField').querySelector('label').textContent = sttLocal ? 'モデルの読み込み（キーは不要）' : 'APIキー（翻訳と別プロバイダの場合）';
   /* 新しい Provider は翻訳のキーを借りない（開発仕様書 §8.5）。欄の説明もそれに合わせる。 */
-  $('sttKey').placeholder = CFG.sttProvider==='elevenlabs' ? '空欄なら読み上げ欄の ElevenLabs のキーを使用（音声認識の権限が要ります）'
+  $('sttKey').placeholder = CFG.sttProvider==='realtime'&&realtimeVendor()==='elevenlabs' ? '空欄なら読み上げ欄の ElevenLabs のキーを使用（翻訳欄のキーは使いません）'
+    : CFG.sttProvider==='elevenlabs' ? '空欄なら読み上げ欄の ElevenLabs のキーを使用（音声認識の権限が要ります）'
     : (CFG.sttProvider==='assemblyai'||CFG.sttProvider==='soniox') ? STT_LIVE_PROVIDERS[CFG.sttProvider].label+' のAPIキー（翻訳欄のキーは使いません）'
     : '空欄なら翻訳プロバイダのキーを使用';
   keyChkShow('chkSttMsg','','');
@@ -15155,12 +15768,16 @@ function refreshProviderUI(){
   $('txtInput').placeholder=noTranslation?'入力して文字起こしログへ追加':'入力してEnterで翻訳';
   $('txtSend').title=noTranslation?'文字起こしログへ追加':'翻訳する';
 
-  var isRT = (CFG.sttProvider === 'realtime');
-  /* xAI の音声認識はモデルを取らないので、モデル欄そのものを出さない */
-  var noModel = isRT || (CFG.sttProvider === 'xai');
-  $('realtimeNote').style.display = isRT ? '' : 'none';
+  var isRT = (CFG.sttProvider === 'realtime'), rtEleven = isRT && realtimeVendor() === 'elevenlabs';
+  /* xAI の音声認識はモデルを取らないので、モデル欄そのものを出さない。同時通訳はモデルで会社を選ぶ */
+  var noModel = (CFG.sttProvider === 'xai');
+  $('realtimeNote').style.display = isRT && !rtEleven ? '' : 'none';
+  $('rtElevenNote').style.display = rtEleven ? '' : 'none';
+  $('rtElevenField').style.display = rtEleven ? '' : 'none';
+  $('rtElevenLanguage').value = CFG.rtElevenLanguage === 'target' ? 'target' : 'source';
   $('rtDirField').style.display   = isRT ? '' : 'none';
-  $('rtCardsField').style.display=isRT?'':'none';
+  /* Eleven Realtime のカードは1発話に1枚なので、時間の区切りは使わない */
+  $('rtCardsField').style.display=isRT&&!rtEleven?'':'none';
   $('rtCardSeconds').value=String(CFG.rtCardSeconds);
   $('sttModelLabel').style.display= noModel ? 'none' : '';
   $('sttModel').style.display     = noModel ? 'none' : '';
@@ -15715,7 +16332,7 @@ function autoFetchSttModels(){
   fetchSttModels(true);
 }
 $('sttKey').oninput = function(){
-  KEYS['stt:'+CFG.sttProvider] = this.value.trim(); saveKeys();
+  KEYS[sttKeySlot()] = this.value.trim(); saveKeys();
   keyChkShow('chkSttMsg','','');
   clearTimeout(sttKeyTimer); sttKeyTimer = setTimeout(autoFetchSttModels, 1200);
 };
@@ -15936,6 +16553,11 @@ $('lvvSpeakerB').onchange = function(){
   persistSetting("lvvSpeakerB", CFG.lvvSpeakerB); persistSetting("lvvSpeakerBLbl", CFG.lvvSpeakerBLbl);
 };
 $('lvvFetch').onclick = function(){ lvvFetchSpeakers(); };
+$('chibiBase').oninput = function(){
+  CFG.chibiBase = this.value.trim(); persistSetting("chibiBase", CFG.chibiBase);
+  chibiWarned = false; keyChkShow('chkChibiMsg','','');
+};
+$('chkChibi').onclick = function(){ chibiTry(); };
 $('chkTrans').onclick = function(){ verifyTransKey(); };
 $('chkStt').onclick   = function(){ verifySttKey(); };
 $('chkAivis').onclick = function(){ verifyAivisKey(); };
@@ -16163,7 +16785,9 @@ $('loadEmbedded').onclick = function(){
    Claudeにそのまま貼れるよう、環境・設定・マイク・動作ログ・会話ログを1つの
    Markdownにまとめる。APIキーは必ず伏せ字にする。                       */
 function diagSttTransport(){
-    if(CFG.sttProvider==='realtime')return 'OpenAI Realtime WebRTC（同時通訳）';
+    if(CFG.sttProvider==='realtime')return realtimeVendor()==='elevenlabs'
+      ?'ElevenLabs Eleven Realtime WebSocket PCM16 24kHz（同時通訳・'+realtimeModel()+'・会話の言語='+(CFG.rtElevenLanguage==='target'?'訳す先':'話し手')+'）'
+      :'OpenAI Realtime WebRTC（同時通訳）';
     var routes=[];
     var live=isLiveTranscribe()?'Realtime WebRTC':isStreamingStt()?STT_LIVE_PROVIDERS[sttLiveProviderId()].label+' WebSocket PCM16':'';
     if(CFG.srcA==='mic'||CFG.srcB==='mic')routes.push(live?'マイク='+live:(CFG.sttProvider==='webspeech'?'マイク=Web Speech':'マイク=録音分割REST'));
@@ -16211,11 +16835,11 @@ var DIAG_ROWS = [
   {section:"settings",order:10,label:'VB-CABLE入力',value:function(ctx){ return CFG.vbDevLbl || (CFG.vbDev ? '(名称不明)' : '(未選択)'); }},
   {section:"settings",order:11,label:'TTS自己認識防止',value:function(ctx){ return CFG.preventSelfRecognition ? 'ON' : 'OFF'; }},
   {section:"settings",order:12,label:'リアルタイム翻訳方向',value:function(ctx){ return ctx.rtNativeAudio ? realtimeDirectionLabel(CFG.rtDirection) : '(未使用)'; }},
-  {section:"settings",order:13,label:'読み上げ',value:function(ctx){ return ctx.rtNativeAudio ? 'gpt-realtime-translate 内蔵音声（自動再生）' : CFG.ttsMode; }},
-  {section:"settings",order:14,label:'読み上げモデル',value:function(ctx){ return ctx.rtNativeAudio ? 'gpt-realtime-translate' : ttsProv().diagModel(); }},
+  {section:"settings",order:13,label:'読み上げ',value:function(ctx){ return ctx.rtNativeAudio ? realtimeModel()+' 内蔵音声（自動再生）' : CFG.ttsMode; }},
+  {section:"settings",order:14,label:'読み上げモデル',value:function(ctx){ return ctx.rtNativeAudio ? realtimeModel() : ttsProv().diagModel(); }},
   {section:"settings",order:15,label:'Realtime音量',value:function(ctx){ return ctx.rtNativeAudio ? realtimeVolume(CFG.rtVolume)+'% / '+realtimeOutputLabel() : '(未使用)'; }},
-  {section:"settings",order:16,label:'Realtime話し方調整',value:function(ctx){ return ctx.rtNativeAudio ? '抑揚・声の高さ・話速・声指定：公開APIに設定なし' : '(未使用)'; }},
-  {section:"settings",order:17,label:'Realtimeカード区切り',value:function(ctx){ return ctx.rtNativeAudio ? realtimeCardSeconds(CFG.rtCardSeconds)+'秒（開始時に適用） / 3秒の受信停止で確定 / 時間帯に遅延追記' : '(未使用)'; }},
+  {section:"settings",order:16,label:'Realtime話し方調整',value:function(ctx){ return !ctx.rtNativeAudio ? '(未使用)' : realtimeVendor()==='elevenlabs' ? '声：ElevenLabs の既定（この画面では選ばない）' : '抑揚・声の高さ・話速・声指定：公開APIに設定なし'; }},
+  {section:"settings",order:17,label:'Realtimeカード区切り',value:function(ctx){ return !ctx.rtNativeAudio ? '(未使用)' : realtimeVendor()==='elevenlabs' ? '1発話に1枚（応答の完了で確定）' : realtimeCardSeconds(CFG.rtCardSeconds)+'秒（開始時に適用） / 3秒の受信停止で確定 / 時間帯に遅延追記'; }},
   {section:"settings",order:18,label:'読み上げ対象',value:function(ctx){ return ctx.rtNativeAudio ? '訳す方向に従う' : CFG.ttsWho; }},
   {section:"settings",order:19,label:'声 A / B',value:function(ctx){ return ctx.rtNativeAudio ? '(外部TTS設定は未使用)' : ttsSeatVoices(); }},
   {section:"settings",order:20,label:'認識文字表示',value:function(ctx){ return 'STT受信ごとにカードへ反映／確定・翻訳・TTSは独立したタイマーで進行'; }},
@@ -18530,8 +19154,10 @@ function segCheck(e){
     SEG.committed++;
     SEG.committedBySource[s.decisionSource]=(SEG.committedBySource[s.decisionSource]||0)+1;
     SEG.lastReason=d.reasons.join(' + ');
-    dlog('segment','commit',{cardId:e.id,seq:s.seq,text:s.sourceText,chars:s.sourceText.length,reason:d.reasons,
-      decisionSource:s.decisionSource,stabilityMs:s.stabilityMs,debtEstimateSeconds:debt,mark:d.mark||null});segDraft(e);
+    var commitLog={cardId:e.id,seq:s.seq,text:s.sourceText,chars:s.sourceText.length,reason:d.reasons,
+      decisionSource:s.decisionSource,stabilityMs:s.stabilityMs,debtEstimateSeconds:debt,mark:d.mark||null};
+    if(p.cadenceFloor)commitLog.windowMs=p.stability;
+    dlog('segment','commit',commitLog);segDraft(e);
     if(d.mark)segJoin(e);
   }
 }
@@ -19143,6 +19769,37 @@ function segMapCardEnds(old,text,ends){
     previous=Math.max(previous,mapped);return previous;
   });
 }
+/* 途中経過を「区間の全文」で一定の間隔ごとに送り直す Provider（ElevenLabs は約1秒ごと）では、
+   途中経過の末尾に仮の「。」が付き、次の途中経過で語の続きや別の語に書き換わる。
+   segment 層は「文字が p.stability（0.3〜0.4秒）動かなかったら安定」と見るので、
+   次の途中経過が届く前に、仮の「。」までを文として確定してしまう。v1.54.0 の実測
+   （ElevenLabs・fast）で、確定 54 件のうち 18 件が確定後に書き換わり、3文字で切れた
+   部分がそのまま読み上げられた。確定はどれも、途中経過が届いてから 0.3〜0.38 秒後。
+   次の途中経過が届くまでは「動かなかった」とは言えないので、安定待ちを実測の間隔より
+   少し長くする。間隔は文字が変わらなかった途中経過も数える。発話の切れ目の長い間は
+   区間の外なので数えない。gpt-live は追記だけで、確定した文字が後から変わらないので
+   対象外にする（v1.49.39 との一致の検査を保つ）。 */
+var SEG_LIVE_CADENCE={samples:5,minGap:50,maxGap:2500,initial:1000,margin:100,cap:1600};
+function sttLiveCadenceNote(engine,now){
+  var c=engine.cadence||(engine.cadence={at:0,gaps:[]}),gap=now-c.at;
+  if(c.at&&gap>=SEG_LIVE_CADENCE.minGap&&gap<=SEG_LIVE_CADENCE.maxGap){
+    c.gaps.push(gap);if(c.gaps.length>SEG_LIVE_CADENCE.samples)c.gaps.shift();
+  }
+  c.at=now;
+}
+/* 直近の間隔の最大。平均だと、少し遅れて届いた途中経過（実測で 1.27 秒）の前に確定してしまう。
+   2回測るまでは、ElevenLabs の公称に近い1秒とみなす。 */
+function sttLiveCadence(engine){
+  var g=engine.cadence&&engine.cadence.gaps||[];
+  return g.length>=2?Math.max.apply(null,g):SEG_LIVE_CADENCE.initial;
+}
+function segLiveStability(e,p){
+  var c=e&&e.liveCadenceMs;
+  if(!(c>0))return p;
+  var floor=Math.min(SEG_LIVE_CADENCE.cap,Math.round(c+SEG_LIVE_CADENCE.margin));
+  if(floor>p.stability){p.stability=floor;p.cadenceFloor=true;}
+  return p;
+}
 /* ストリーミング型 STT の正規化イベントを segment 層へ渡す（開発仕様書 §6.2）。
    partial は区間の全文。追記だけの Provider（gpt-live）では、差分が今までの delta と
    同じになる。書き換えのときは、閉じたカードの終わりと開いているカードの始まりを
@@ -19154,6 +19811,7 @@ function segLiveEvent(engine,ev){
   engine.segmentCompleted=engine.segmentCompleted||{};
   if(engine.segmentCompleted[id])return true;
   var had=engine.items[id],old=had?had.text:'',text=String(ev.text||'');
+  if(t==='partial'&&engine.provider!=='openai')sttLiveCadenceNote(engine,Date.now());
   if(t==='partial'&&text===old)return true;
   var x=engine.item(id),now=Date.now(),previousDeltaAt=x.lastDeltaAt;
   if(t==='committed'){
@@ -19183,6 +19841,14 @@ function segLiveEvent(engine,ev){
     removeEntry(x.entry);x.entry=null;return true;
   }
   var entry=engine.ensureEntry(x),prev=entry.segment?entry.segment.text:'';
+  if(engine.provider!=='openai'){
+    entry.liveCadenceMs=sttLiveCadence(engine);
+    if(!engine.cadenceLogged||Math.abs(engine.cadenceLogged-entry.liveCadenceMs)>=150){
+      engine.cadenceLogged=entry.liveCadenceMs;
+      dlog('stt','live-cadence',engine.tag({cadenceMs:entry.liveCadenceMs,
+        stabilityMs:Math.min(SEG_LIVE_CADENCE.cap,entry.liveCadenceMs+SEG_LIVE_CADENCE.margin)}));
+    }
+  }
   TurnDecision.liveResumed(entry,x,now,delta);
   if(!x.segmentLogAt||now-x.segmentLogAt>=1000){
     dlog('stt','live-segment-delta',engine.tag({item:id,cardId:entry.id,chars:local.length,deltaChars:delta.length,arrivalGapMs:previousDeltaAt?now-previousDeltaAt:null}));x.segmentLogAt=now;
@@ -19506,13 +20172,13 @@ function segAdaptiveState(e,debt){
   a.decision=next;return next;
 }
 function segPolicyFor(e,debt){
-  if(e.segment.mode!=='adaptive'){var fixed=segPolicy(e.segment.mode);fixed.mode=e.segment.mode;return fixed;}
+  if(e.segment.mode!=='adaptive'){var fixed=segPolicy(e.segment.mode);fixed.mode=e.segment.mode;return segLiveStability(e,fixed);}
   var a=segAdaptiveState(e,debt),p=segPolicy('balanced');
   p.mode=a.mode;p.max=a.max;
   if(!Number(CFG.segmentMin))p.min=a.min;
   if(!Number(CFG.segmentStability))p.stability=a.stability;
   if(!Number(CFG.segmentSilence))p.silence=a.silence;
-  return p;
+  return segLiveStability(e,p);
 }
 function segOverlapFor(e,debt){
   if(CFG.segmentOverlap!=='auto')return CFG.segmentOverlap;

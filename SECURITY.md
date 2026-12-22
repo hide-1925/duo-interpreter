@@ -11,6 +11,7 @@ Duo Interpreter はサーバーを持たず、ブラウザ（と Chrome/Edge 拡
 | 翻訳・音声認識・読み上げの APIキー | `localStorage`（`di.keys.trans` / `di.keys.stt` / `di.keys.tts`）。**区分ごとに「キーを記憶する」がONのときだけ** | その区分の「記憶する」をOFFにすると、その区分の保存値を消す |
 | 判断層（発話交代）の APIキー | `localStorage`（`di.tdKeys.local`）。翻訳用のキーとは別に持つ | 判断層の設定の「消す」 |
 | 拡張の状態（字幕の対象タブ、HTML本体のURL、判断層の中継先） | `chrome.storage` | 拡張の削除、または各設定の解除 |
+| 端末内の認識・読み上げのモデル（chibi-asr・chibi-tts・chibi-yomi の重み。会話は入らない） | ブラウザの Cache Storage（`chibi-runtime`） | ブラウザのサイトデータ削除 |
 
 - 会話ログ・診断ログ・議事録は、**ボタンを押して書き出したときだけ**ファイルになります。自動では保存しません。
 - カメラ翻訳の写真は保存しません。
@@ -24,14 +25,18 @@ Duo Interpreter はサーバーを持たず、ブラウザ（と Chrome/Edge 拡
 |---|---|---|
 | 翻訳 | OpenAI・Anthropic・Google (Gemini)・xAI・Groq・DeepSeek・OpenRouter・Mistral・Together、または独自の互換API（Base URL） | 認識した本文、用語集、コンテキスト、APIキー |
 | 無料翻訳 | Google 翻訳の非公式エンドポイント（`translate.googleapis.com`）、MyMemory | 認識した本文（APIキーなし） |
-| 音声認識 | ブラウザ内蔵（Chrome は音声を Google へ送ります）、OpenAI、Groq、OpenRouter、ElevenLabs・AssemblyAI・Soniox（ストリーミング） | 音声、APIキー（ストリーミングの3社は下の一時資格情報） |
-| 読み上げ | OpenAI・Aivis・ElevenLabs・xAI・Google Cloud TTS・OpenRouter・Groq・VOICEVOX（tts.quest またはローカル）・ブラウザ内蔵 | 訳文、APIキー |
+| 音声認識 | ブラウザ内蔵（Chrome は音声を Google へ送ります）、OpenAI、Groq、OpenRouter、ElevenLabs・AssemblyAI・Soniox（ストリーミング）。chibi-asr は端末内で動き、音声をどこへも送りません | 音声、APIキー（ストリーミングの3社は下の一時資格情報） |
+| 読み上げ | OpenAI・Aivis・ElevenLabs・xAI・Google Cloud TTS・OpenRouter・Groq・VOICEVOX（tts.quest またはローカル）・ブラウザ内蔵。chibi-tts は端末内で動き、訳文をどこへも送りません | 訳文、APIキー |
+| 同時通訳（リアルタイム） | OpenAI（`gpt-realtime-translate`）・ElevenLabs（Eleven Realtime） | 音声、APIキー（一時キーの発行だけ）、Eleven Realtime では通訳の指示文（言語名だけ） |
 | 判断層（既定OFF） | TypeSafe（Jev）・OpenAI（Decisions API）など、利用者が選んだ経路 | 未確定の本文の末尾、音響特徴の要約、APIキー |
 | 議事録生成 | 翻訳に選んだプロバイダ | 会話の本文 |
+| 端末内の認識・読み上げ（chibi-asr・chibi-tts）のモデルの取得（初回だけ） | Hugging Face（`huggingface.co` から `cdn.hf.co` へ転送）、または利用者が指定した https のフォルダ | モデルのファイル名の要求だけ。**音声・本文・APIキーは送りません**。届いた重みは版・サイズ・SHA-256 を照合してから使います |
 
 APIキーは、そのキーの発行元の API にだけ `Authorization` などのヘッダで送ります。
 
 ストリーミング認識（gpt-live-transcribe・ElevenLabs・AssemblyAI・Soniox）は、接続のたびに**その会社の発行元で有効期間の短い一時資格情報を作り**、音声の接続（WebRTC／WebSocket）にはその一時資格情報だけを使います。長期のキーは WebSocket の URL や最初のメッセージに入りません。一時資格情報は接続ごとに作り直し、使い回しません。ElevenLabs・AssemblyAI・Soniox のキーは、欄が空でも翻訳のキーを借りません（ElevenLabs だけは、同じ会社の読み上げ用キーを使います）。
+
+リアルタイム同時通訳の Eleven Realtime も、接続のたびに ElevenLabs の発行元（`/v1/convai/realtime/client_secrets`）で一時キーを作り、WebSocket にはその一時キーだけをサブプロトコルで載せます。長期のキーは `xi-api-key` ヘッダで発行元へ送るだけです。キーは音声認識欄の ElevenLabs → 読み上げ欄の ElevenLabs の順で、翻訳・OpenAI のキーは借りません。用語集・背景は送りません。
 
 ストリーミング認識の**自動フォールバックは既定で OFF** です。OFF のあいだ、音声は選んだ会社にだけ送られます。利用者が ON にし、
 予備の会社と順（予備1〜3）を選んだときだけ、選んだ会社へつながらないときに**音声の送り先がその予備の会社へ変わります**
@@ -84,6 +89,7 @@ APIキーは、そのキーの発行元の API にだけ `Authorization` など�
 | `host_permissions`（`127.0.0.1` / `localhost`） | ローカルの読み上げエンジン（VOICEVOX 等） |
 | `host_permissions`（`hide-1925.github.io`） | 既定の HTML本体（GitHub Pages）との接続 |
 | `host_permissions`（Teams） | 会議のマイク送出と話者の検出。**content script は Teams のドメインにだけ入ります** |
+| CSP の `'wasm-unsafe-eval'` | 拡張のページで端末内の認識・読み上げ（chibi-runtime の WebAssembly）を動かす。スクリプトの `eval` や外部のスクリプトは許していません。WebAssembly は拡張に同梱したもの（`vendor/chibi-runtime`）だけです |
 | `optional_host_permissions: https://*/*` | 利用者が選んだサイト（字幕を重ねるタブ、HTML本体の置き場所、判断層の中継先）。**インストール時には付与されず**、ポップアップのボタンを押したときに**そのオリジンだけ**を求めます |
 
 一度許可したサイトは、Chrome の「拡張機能の管理 → Duo Interpreter → サイトへのアクセス」から取り消せます。

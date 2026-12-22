@@ -1146,11 +1146,12 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <div class="sublabel">サービス</div>
       <select id="sttProvider">
         <option value="webspeech">🆓 ブラウザ内蔵 Web Speech API（無料・低遅延 / Chrome・Edge）</option>
-        <option value="realtime">⚡ リアルタイム同時通訳（gpt-realtime-translate / OpenAI）</option>
+        <option value="realtime">⚡ リアルタイム同時通訳（gpt-realtime-translate / Eleven Realtime）</option>
         <option value="openai">OpenAI（gpt-4o-transcribe / whisper-1）</option>
         <option value="elevenlabs">ElevenLabs Scribe v2 Realtime（ストリーミング）</option>
         <option value="assemblyai">AssemblyAI Universal-3.5 Pro Realtime（ストリーミング）</option>
         <option value="soniox">Soniox v5 Realtime（ストリーミング）</option>
+        <option value="chibi">📦 chibi-asr（端末内・日本語のみ・無料）</option>
         <option value="xai">xAI Grok（多言語・キーは翻訳側と共通）</option>
         <option value="groq">Groq Whisper（高速・安価）</option>
         <option value="openrouter">OpenRouter（各社の文字起こしモデル）</option>
@@ -1234,7 +1235,27 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
         ・翻訳プロバイダの設定（モデル・用語集・背景）は<b>使われません</b><br>
         ・料金は音声1分あたり $0.034 程度（従量課金）<br>
         ・音声認識用のAPIキー、またはOpenAIのAPIキーを使います<br>
-        ・音声入力はPresetで設定します。Webでは開始時に会議音声の共有画面が開きます
+        ・音声入力はPresetで設定します。Webでは開始時に会議音声の共有画面が開きます<br>
+        ・モデルで <code>eleven_realtime_v1_mini</code> / <code>eleven_realtime_v1_max</code> を選ぶと、ElevenLabs の Eleven Realtime で動きます
+      </div>
+      <div class="note" id="rtElevenNote" style="display:none" data-fold="off">
+        <b>⚡ Eleven Realtime（ElevenLabs）で同時通訳する</b><br>
+        ElevenLabs の音声→音声モデルを、<b>通訳だけをするよう指示して</b>使います（WebSocket接続）。
+        gpt-realtime-translate と違い、話し手の<b>1発話ごと</b>に、区切れたところで訳の音声と字幕が返ります。<br><br>
+        ・Mini は安価、Max は推論が強いモデルです。どちらもこのアプリでは未検証です<br>
+        ・APIキーは ElevenLabs のものを使います（上の欄。空欄なら読み上げ欄の ElevenLabs のキー）。翻訳欄・OpenAI のキーは使いません<br>
+        ・会話カードは1発話に1枚です。訳の声は ElevenLabs の既定の声です<br>
+        ・話し手が続けて話しても、前の訳は途中で止めません<br>
+        ・料金は接続している時間とトークンで決まります。ElevenLabs の料金表で確かめてください<br>
+        ・翻訳プロバイダの設定（モデル・用語集・背景）は<b>使われません</b>
+      </div>
+      <div class="field" id="rtElevenField" style="display:none" data-fold="off">
+        <label for="rtElevenLanguage">会話の言語（Eleven Realtime）</label>
+        <select id="rtElevenLanguage">
+          <option value="source">話し手の言語（聞き取りを優先・既定）</option>
+          <option value="target">訳す先の言語（訳の読み上げを優先）</option>
+        </select>
+        <small>Eleven Realtime は会話の言語を1つだけ受け取り、文字起こし・読み上げ・返答に使います。訳の発音が不自然なときは「訳す先の言語」を試してください。次回の開始から反映します。</small>
       </div>
       <div class="field" id="rtCardsField" style="display:none" data-fold="off">
         <label for="rtCardSeconds">会話カードの区切り</label>
@@ -1303,7 +1324,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <label>読み上げ（TTS）</label>
       <div class="note" id="rtTtsNotice" style="display:none" data-fold="off">
         <b>⚡ リアルタイム同時通訳では外部TTSを使用しません</b><br>
-        <code>gpt-realtime-translate</code> が翻訳音声を直接ストリーミング出力し、自動で再生します。
+        <code id="rtTtsModel">gpt-realtime-translate</code> が翻訳音声を直接ストリーミング出力し、自動で再生します。
         読み上げ方式・読み上げ対象・原文読み上げ・声・外部TTSの出力先設定は、このモードでは適用されません。
       </div>
       <div id="rtPlaybackControls" style="display:none" data-fold="off">
@@ -1316,7 +1337,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
           <small id="rtPlaybackState" role="status">100%が元の音量です。小さいときは150〜200%を目安に調整できます。</small>
           <button type="button" class="btn" id="rtAudioResume" style="display:none">音声を再開</button>
         </div>
-        <small>音量は通訳中にも変更できます（0%で消音・最大300%）。抑揚・声の高さ・話速・声の種類を指定する設定は、このモデルの公開APIにはありません。</small>
+        <small>音量は通訳中にも変更できます（0%で消音・最大300%）。抑揚・声の高さ・話速・声の種類を指定する設定は、この画面にはありません（gpt-realtime-translate は公開APIにもありません）。</small>
       </div>
       <div id="ttsSettings">
       <div class="provider-stack">
@@ -1363,6 +1384,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
         <details class="settings-help" id="segmentHelp"><summary>説明</summary>
           <p>文末優先は句点・言語別の語尾を手がかりに翻訳単位をまとめます。認識文字はそのまま逐次表示します。長文や文末が来ない場合は文字数・待ち時間で区切ります。認識誤りそのものを修正する機能ではありません。</p>
           <p>安定した部分から翻訳し、発話の区切りで会話カードを確定します。Aivisは句点（。）を基本にまとめ、直近60秒で10回の送信上限に達した場合に待機します。枠が残っていれば前の再生後に次を送信します。同じ声・言語・実際の音声設定の確定部分は最大500文字までまとめます。短文が続いて上限に達すると、Fastでも待ち時間が生じます。途中結果を返さない音声認識では、認識結果の到着後から分割処理します。重なりを避ける設定は再生開始を待ちます。再生中の音声は最後まで読みます。</p>
+          <p>ElevenLabs・AssemblyAI・Soniox のストリーミング認識は、途中経過を一定の間隔（ElevenLabs は約1秒）で送り直し、末尾の「。」も仮のまま付けてきます。そのため、途中経過が届く間隔より短くは待ちません（実測の間隔＋0.1秒、最大1.6秒）。下の「認識の安定待ち」に小さい値を入れても同じです。gpt-live とブラウザ内蔵の認識は今までどおりです。</p>
           <p>Adaptiveは文字の到着速度・観測した無音区間・待ち音声をもとに区切りを調整します。Aivisのみ話速を最大8%補正します（既存設定との合成後は上限2）。手動の詳細値は優先されます。重なりを自動調整する場合は「自動」を選んでください。</p>
         </details>
         <details class="adv"><summary>逐次読み上げの詳細設定</summary>
@@ -1807,6 +1829,27 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <b>エンジンは CORS を許可して起動してください。</b>（例：<code>run.exe --cors_policy_mode all</code>）<br>
       ブラウザがローカル宛の通信を遮断する場合があり、そのときは繋がりません。うまくいかないときは Aivis Cloud API か VOICEVOX WEB版をお使いください。
       iPhone / iPad ではローカルエンジンを動かせないため使えません。</small>
+    </div>
+
+    <div class="field" id="chibiField" style="display:none">
+      <div class="tts-target-anchor"></div>
+      <div class="row">
+        <label class="seatpick seatA main"><span>自分(A)の発言</span>
+        <select id="chibiVoice"><option value="mio">mio</option><option value="yamato">yamato</option></select></label>
+        <label class="seatpick seatB"><span>相手(B)の発言</span>
+        <select id="chibiVoiceB"><option value="">自分(A)と同じ</option><option value="mio">mio</option><option value="yamato">yamato</option></select></label>
+        <label style="align-self:flex-end"><span>速さ</span>
+        <select id="chibiSpeed"><option value="0.8">0.8倍</option><option value="0.9">0.9倍</option><option value="1">1.0倍（既定）</option><option value="1.1">1.1倍</option><option value="1.2">1.2倍</option><option value="1.3">1.3倍</option></select></label>
+        <button class="btn ghost" id="chkChibi" title="モデルを読み込んで、短い文を読み上げます" style="align-self:flex-end">🔊 試す</button>
+      </div>
+      <div class="keyrow"><span class="keychk" id="chkChibiMsg"></span></div>
+      <div class="sublabel">モデルの取得元（空欄なら Hugging Face）</div>
+      <input type="text" id="chibiBase" placeholder="https://example.com/models（chibi-tts/・chibi-yomi/・chibi-asr/ を置いたフォルダ）" autocomplete="off">
+      <div class="tts-stream-anchor"></div>
+      <small><a href="https://github.com/simulacra-inc/chibi-tts" target="_blank" rel="noopener noreferrer">chibi-tts</a>（Apache-2.0）をこのブラウザの中で動かします。文字も音声も外へ送りません。無料・回数制限なしです。<br>
+      初回だけモデル（約10MB）を Hugging Face（<code>huggingface.co</code>・<code>cdn.hf.co</code>）から取得し、版とSHA-256を確かめてからブラウザに保存します。2回目からは取得しません。社内のネットワークで取得できないときは、同じ配置で置いたフォルダを取得元に指定してください（音声認識の chibi-asr も同じ取得元を使います）。<br>
+      日本語だけを読みます（英単語は辞書でカタカナ読み）。日本語以外はブラウザ内蔵の音声で読みます。落ち着いた読み上げ声の2種類で、感情や抑揚の指定はできません。<br>
+      GitHub Pages など https のページか、Chrome／Edge 拡張の画面で動きます。HTML ファイルを直接開いた画面では動きません。</small>
     </div>
 
     <div class="field" id="vvField" style="display:none">
