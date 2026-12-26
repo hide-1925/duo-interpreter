@@ -2,7 +2,7 @@
 /* 端末内の音声認識・読み上げ（chibi-asr・chibi-tts）の契約（ローカル推論開発仕様書 案B・案C）。
  *
  * - chibi-asr の Adapter は、Worker の Listener の返事（{utterances, partial}）を Host の正規化イベントにする。
- *   受信列は chibi-runtime 0.4.0 の型（js/asr.d.ts の Heard・Utterance）から作ったもの。実機の記録ではない。
+ *   受信列は chibi-runtime 0.6.0 の型（js/asr.d.ts の Heard・Utterance）から作ったもの。実機の記録ではない。
  * - ChibiAsrSocket は WebSocket の形を真似る。送った音声は Worker が読むまで bufferedAmount に積む。
  * - 同梱した chibi-runtime はページ用（vendor/）と拡張用（extension/vendor/）で同じもの。
  *   モデルは版・サイズ・SHA-256 を固定した catalog で検証する（取得元を変えても同じ値で検証する）。
@@ -121,11 +121,11 @@ test('vendor: the page and the extension ship the same chibi-runtime and worker'
   assert.ok(!list(a).some(f=>/llm/.test(f)),'only asr, tts and yomi are shipped');
 });
 
-test('vendor: chibi-runtime 0.4.0 pins each model by revision, size and SHA-256',()=>{
+test('vendor: chibi-runtime 0.6.0 pins each model by revision, size and SHA-256',()=>{
   const pkg=JSON.parse(fs.readFileSync(path.join(root,'vendor/chibi-runtime/package.json'),'utf8'));
-  assert.equal(pkg.version,'0.4.0');assert.equal(pkg.license,'Apache-2.0');
+  assert.equal(pkg.version,'0.6.0');assert.equal(pkg.license,'Apache-2.0');
   assert.ok(/Apache License/.test(fs.readFileSync(path.join(root,'vendor/chibi-runtime/LICENSE'),'utf8')));
-  assert.ok(src.includes("var CHIBI_RUNTIME_VERSION='0.4.0';"),'the app says which runtime it ships');
+  assert.ok(src.includes("var CHIBI_RUNTIME_VERSION='0.6.0';"),'the app says which runtime it ships');
   const cat=fs.readFileSync(path.join(root,'vendor/chibi-runtime/js/catalog.mjs'),'utf8');
   for(const [name,sha] of [['chibi-asr-int8.gguf','bdf20f38572f970f72bda717acc3f0024db5cf0cf1217483dd848fe472cd50f1'],
     ['chibi-tts-int4.gguf','1679d028b8a70e3fe5838b1b96be94ec3f97dd375dfd7122b038b9cdd1004fe2'],
@@ -137,6 +137,34 @@ test('vendor: chibi-runtime 0.4.0 pins each model by revision, size and SHA-256'
   /* 同梱した wasm を差し替えたら、ここで気づく（版を上げるときは値も上げる）。 */
   const h=(f)=>crypto.createHash('sha256').update(fs.readFileSync(path.join(root,'vendor/chibi-runtime',f))).digest('hex').slice(0,16);
   assert.equal(h('dist/asr/web/simd/chibi_asr_bg.wasm'),'11d920514e2bc84d');
+  assert.equal(h('dist/tts/web/simd/chibi_tts_bg.wasm'),'25cd8696cee0b002');
+  assert.equal(h('dist/yomi/web/simd/chibi_yomi_bg.wasm'),'3f37dcf7e67a6d82');
+});
+
+/* 読みの登録（chibi-runtime 0.5.0 からの words）。 */
+const WORDS=(()=>{const c={String};vm.createContext(c);
+  vm.runInContext([lines.find(l=>l.startsWith('var CHIBI_WORDS_MAX=')),block('function chibiWordList(raw){')].join('\n'),c);return (raw)=>J(c.chibiWordList(raw));})();
+test('readings: one word a line, hiragana becomes katakana, and full-width marks are accepted',()=>{
+  assert.deepEqual(WORDS("深津=フカ'ツ\n\n東雲＝しののめ\r\nDuo Cast = デュオキャスト\n市場\tイチバ\n甲、コー\nサクラ ’サクラ\nｶﾅ=ｶﾅ"),{
+    words:[['深津',"フカ'ツ"],['東雲','シノノメ'],['Duo Cast','デュオキャスト'],['市場','イチバ'],['甲','コー'],['サクラ',"'サクラ"],['カナ','カナ']],
+    lines:[1,3,4,5,6,7,8],bad:[]});
+  assert.deepEqual(WORDS(undefined),{words:[],lines:[],bad:[]});
+});
+test('readings: lines of another shape are reported by number, and 200 words is the limit',()=>{
+  const o=WORDS('深津\n東雲=東雲\n=フカツ\n市場=イチバ');
+  assert.deepEqual(o,{words:[['市場','イチバ']],lines:[4],bad:[1,2,3]});
+  const many=WORDS(Array.from({length:201},(_,i)=>'語'+i+'番=ゴ').join('\n'));
+  assert.equal(many.words.length,200);assert.deepEqual(many.bad,[201]);
+});
+test('readings: the worker drops unusable words instead of failing the speech, and the log keeps only counts',()=>{
+  const w=fs.readFileSync(path.join(root,'chibi-worker.mjs'),'utf8');
+  const fn=w.slice(w.indexOf('function usableWords(list) {'),w.indexOf('function onSpeak(m) {'));
+  const c={speaker:{reader:{word_error:(a,r)=>(a&&/^[ァ-ヶー]*'?[ァ-ヶー]*$/.test(r)&&r?undefined:'no')}}};
+  vm.createContext(c);vm.runInContext(fn,c);
+  assert.deepEqual(J(c.usableWords([['深津',"フカ'ツ"],['東雲',"シ'ノ'ノメ"],null,['市場','イチバ']])),{words:[['深津',"フカ'ツ"],['市場','イチバ']],bad:[1,2]});
+  assert.deepEqual(J(c.usableWords(undefined)),{words:[],bad:[]});
+  assert.ok(/speaker\.speak\(String\(m\.text \|\| ""\), \{ voice, speed, words \}\)/.test(w));
+  assert.ok(/words:words\.length,wordsBad:\(m\.badWords\|\|\[\]\)\.length/.test(block('function chibiSpeak(text, lang, seat){')));
 });
 
 test('worker: only https (or localhost) folders can replace Hugging Face as the source',()=>{

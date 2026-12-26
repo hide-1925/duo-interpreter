@@ -4,7 +4,8 @@
 //
 // 受け取る:
 //   {op:'load', kind:'tts'|'asr', model, base}
-//   {op:'speak', id, text, voice, speed}          → {op:'audio', id, audio, sampleRate, ms}
+//   {op:'speak', id, text, voice, speed, words}   → {op:'audio', id, audio, sampleRate, ms, badWords}
+//     words は [[語, カタカナの読み], …]。使えない組は外して読み、badWords に番号（0から）を返す。
 //   {op:'listen', sid, pause}                      → {op:'listening', sid}
 //   {op:'push', sid, samples}                      → {op:'heard', sid, heard, ms, n}
 //   {op:'finish', sid} / {op:'drop', sid}          → {op:'heard', sid, heard, final:true}
@@ -46,13 +47,24 @@ async function onLoad(m) {
   } else throw new Error("unknown kind " + m.kind);
 }
 
+// 使えない読みが1つでもあると chibi-runtime は文ごと止めるので、先に確かめて外す（読み上げを止めない）。
+function usableWords(list) {
+  const words = [], bad = [];
+  (Array.isArray(list) ? list : []).forEach((w, i) => {
+    const word = String((w && w[0]) || ""), reading = String((w && w[1]) || "");
+    if (speaker.reader.word_error(word, reading)) bad.push(i); else words.push([word, reading]);
+  });
+  return { words, bad };
+}
+
 function onSpeak(m) {
   if (!speaker) throw new Error("chibi-tts を読み込む前に読み上げを頼まれました");
   const t0 = performance.now();
   const voice = speaker.voices.includes(m.voice) ? m.voice : 0;
+  const { words, bad } = usableWords(m.words);
   const speed = Math.min(1.6, Math.max(0.6, Number(m.speed) || 1));
-  const { audio, sampleRate } = speaker.speak(String(m.text || ""), { voice, speed });
-  post({ op: "audio", id: m.id, audio, sampleRate, ms: Math.round(performance.now() - t0) }, [audio.buffer]);
+  const { audio, sampleRate } = speaker.speak(String(m.text || ""), { voice, speed, words });
+  post({ op: "audio", id: m.id, audio, sampleRate, ms: Math.round(performance.now() - t0), badWords: bad }, [audio.buffer]);
 }
 
 function onListen(m) {

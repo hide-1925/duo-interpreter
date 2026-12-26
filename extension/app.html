@@ -1843,6 +1843,10 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
         <button class="btn ghost" id="chkChibi" title="モデルを読み込んで、短い文を読み上げます" style="align-self:flex-end">🔊 試す</button>
       </div>
       <div class="keyrow"><span class="keychk" id="chkChibiMsg"></span></div>
+      <div class="sublabel"><label for="chibiWords">読みの登録（1行に1語・200語まで）</label></div>
+      <textarea id="chibiWords" rows="3" spellcheck="false" placeholder="深津=フカ'ツ&#10;東雲=シノノメ"></textarea>
+      <div class="keyrow"><span class="keychk" id="chibiWordsMsg"></span></div>
+      <small>人名や社名の読み違いを直します。「語=読み」の形で、読みはカタカナかひらがな、長い音は「ー」で書きます（トーキョー）。声が下がる位置に「'」を入れるとアクセントも指定できます（フカ'ツ）。入れなければ自動です。長い語が優先され、短い語はほかの語の中でも当たります（「京都」は「東京都」にも当たるので、そのときは「東京都」も登録してください）。「🔊 試す」で、登録した先頭の5語を読んで確かめられます。設定を埋め込んだHTMLには、この一覧も入ります。</small>
       <div class="sublabel">モデルの取得元（空欄なら Hugging Face）</div>
       <input type="text" id="chibiBase" placeholder="https://example.com/models（chibi-tts/・chibi-yomi/・chibi-asr/ を置いたフォルダ）" autocomplete="off">
       <div class="tts-stream-anchor"></div>

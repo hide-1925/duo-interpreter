@@ -811,8 +811,8 @@ function duoNextInstall(){
   duoConferenceAudioUI();
 }
 
-var APP_VERSION = 'v1.56.0';
-var APP_BUILD = '20261222-v1560-chibi-on-device';
+var APP_VERSION = 'v1.57.0';
+var APP_BUILD = '20261226-v1570-chibi-readings';
 var INITIAL_FEED_EMPTY = null;
 function syncBuildBadges(){
   document.title='Duo Interpreter '+APP_VERSION+' — 多言語 双方向通訳・文字起こし';
@@ -1275,6 +1275,7 @@ var CONFIG_SCHEMA = [
   { prop:"chibiVoice", key:'di.chv', embed:'chibiVoice', def:'mio', portable:true, el:"chibiVoice" },
   { prop:"chibiVoiceB", key:'di.chvb', embed:'chibiVoiceB', def:'', portable:true, el:"chibiVoiceB" },
   { prop:"chibiSpeed", key:'di.chsp', embed:'chibiSpeed', def:'1', portable:true, el:"chibiSpeed" },
+  { prop:"chibiWords", key:'di.chw', embed:'chibiWords', def:'', portable:true, el:"chibiWords", bind:'custom' },
   { prop:"chibiBase", key:'di.chb', embed:'chibiBase', def:'', portable:true, el:"chibiBase", bind:'custom' },
   { prop:"ttsSrc", key:'di.ttssrc', embed:'ttsSrc', def:'0', type:'bool', portable:true, el:"ttsSrc" },
   { prop:"ttsPad", key:'di.ttspad', embed:'ttsPad', def:'300', portable:true, el:"ttsPad" },
@@ -7518,7 +7519,7 @@ function lvvSpeak(text, lang, seat){
    モデルの重みは初回だけ Hugging Face（または chibiBase の https のフォルダ）から取り、
    chibi-runtime が固定した版・サイズ・SHA-256 で確かめてから Cache Storage に置く。
    音声と文字は Worker の外へ出さない。 */
-var CHIBI_RUNTIME_VERSION='0.4.0';
+var CHIBI_RUNTIME_VERSION='0.6.0';
 var ChibiRt={
   w:{},loading:{},info:{},seq:0,wait:{},
   /* file:// では module Worker が作れない（オリジンが無い）。https のページか拡張の画面で動く。 */
@@ -7581,14 +7582,35 @@ var ChibiRt={
     var self=this,id=++this.seq;msg.id=id;
     return new Promise(function(res,rej){self.wait[id]={kind:kind,resolve:res,reject:rej};self.w[kind].postMessage(msg,transfer||[]);});
   },
-  speak:function(text,voice,speed){
+  speak:function(text,voice,speed,words){
     var self=this;
-    return this.load('tts').then(function(){return self.request('tts',{op:'speak',text:text,voice:voice,speed:speed});});
+    return this.load('tts').then(function(){return self.request('tts',{op:'speak',text:text,voice:voice,speed:speed,words:words||[]});});
   },
   post:function(kind,msg,transfer){var w=this.w[kind];if(w)w.postMessage(msg,transfer||[]);}
 };
 function chibiVoiceOf(seat){ var v=seatPick(seat||'A',CFG.chibiVoiceB,CFG.chibiVoice); return v==='yamato'?'yamato':'mio'; }
 function chibiSpeedOf(){ var v=parseFloat(CFG.chibiSpeed); return isFinite(v)&&v>=0.6&&v<=1.6?v:1; }
+/* 読みの登録（⚙→読み上げ）。1行に「語=読み」。読みはひらがなをカタカナに直す。
+   words は [[語, 読み], …]、lines はその行番号（1から）、bad は形が合わない行番号。語は文と同じ NFKC にそろえる。 */
+var CHIBI_WORDS_MAX=200;
+function chibiWordList(raw){
+  var out={words:[],lines:[],bad:[]};
+  String(raw||'').split(/\r?\n/).forEach(function(line,i){
+    var s=line.normalize('NFKC').replace(/[\u2018\u2019\u00b4`]/g,"'").trim();
+    if(!s)return;
+    var m=s.match(/^(.*?\S)\s*[=:,、\s]\s*([ぁ-ゖァ-ヶー']+)$/);
+    if(!m||out.words.length>=CHIBI_WORDS_MAX){out.bad.push(i+1);return;}
+    out.words.push([m[1],m[2].replace(/[ぁ-ゖ]/g,function(c){return String.fromCharCode(c.charCodeAt(0)+0x60);})]);
+    out.lines.push(i+1);
+  });
+  return out;
+}
+/* 登録の状態を欄の下に出す。workerBad は chibi-yomi が使えないと返した語の番号（words の添字）。 */
+function chibiWordsShow(workerBad){
+  var l=chibiWordList(CFG.chibiWords),bad=l.bad.concat((workerBad||[]).map(function(i){return l.lines[i];})).sort(function(a,b){return a-b;});
+  if(bad.length)keyChkShow('chibiWordsMsg','ng','⚠ 使えない行があります：'+bad.slice(0,8).join('・')+'行目'+(bad.length>8?' ほか':'')+'（「語=カタカナの読み」の形で、「\'」は1つまで、'+CHIBI_WORDS_MAX+'語まで）。');
+  else keyChkShow('chibiWordsMsg',l.words.length?'ok':'',l.words.length?l.words.length+'語を登録しています。':'');
+}
 /* Float32（-1〜1）→ WAV。playBlob に渡すので、会議への送出・出力先の振り分けは他の読み上げと同じ経路を通る。 */
 function chibiWav(audio,rate){ var q=sttPcmToInt16(audio); return pcm16MonoWav(new Uint8Array(q.buffer),rate); }
 var chibiWarned=false;
@@ -7597,10 +7619,11 @@ function chibiSpeak(text, lang, seat){
   var t0=Date.now(),voice=chibiVoiceOf(seat),first=!ChibiRt.info.tts;
   /* 初回はモデルの取得（約10MB）を待つので、時計を長めにする。 */
   var finish=ttsGuard(text, (first?60000:10000)+text.length*200, seat);
-  ChibiRt.speak(text,voice,chibiSpeedOf()).then(function(m){
+  var words=chibiWordList(CFG.chibiWords).words;
+  ChibiRt.speak(text,voice,chibiSpeedOf(),words).then(function(m){
     if(finish.done)return;
     var b=chibiWav(m.audio,m.sampleRate);
-    dlog('tts','chibi-ok',{chars:text.length,ms:Date.now()-t0,synthMs:m.ms,audioMs:Math.round(m.audio.length/m.sampleRate*1000),bytes:b.size,seat:seat||'A',voice:voice,first:first});
+    dlog('tts','chibi-ok',{chars:text.length,ms:Date.now()-t0,synthMs:m.ms,audioMs:Math.round(m.audio.length/m.sampleRate*1000),bytes:b.size,seat:seat||'A',voice:voice,first:first,words:words.length,wordsBad:(m.badWords||[]).length});
     playBlob(b, finish, 'chibi');
   }).catch(function(err){
     var m=String((err&&err.message)||err);
@@ -7611,10 +7634,13 @@ function chibiSpeak(text, lang, seat){
 }
 function chibiTry(){
   keyChkShow('chkChibiMsg','','モデルを読み込んでいます…');
-  var t0=Date.now();
+  var t0=Date.now(),words=chibiWordList(CFG.chibiWords).words;
+  /* 登録した語があれば、先頭の5語も読んで確かめられるようにする。 */
+  var say='こんにちは。端末の中で読み上げています。'+(words.length?'登録した読みは、'+words.slice(0,5).map(function(w){return w[0];}).join('、')+'です。':'');
   ChibiRt.load('tts',null,function(f){keyChkShow('chkChibiMsg','','モデルを取得しています… '+Math.round(f*100)+'%');})
-    .then(function(){return ChibiRt.speak('こんにちは。端末の中で読み上げています。',chibiVoiceOf('A'),chibiSpeedOf());})
+    .then(function(){return ChibiRt.speak(say,chibiVoiceOf('A'),chibiSpeedOf(),words);})
     .then(function(m){
+      chibiWordsShow(m.badWords);
       keyChkShow('chkChibiMsg','ok','✅ 読み込めました（'+((Date.now()-t0)/1000).toFixed(1)+'秒・合成 '+m.ms+'ms）。');
       var a=new Audio(URL.createObjectURL(chibiWav(m.audio,m.sampleRate)));a.onended=function(){try{URL.revokeObjectURL(a.src);}catch(e){}};
       var p=a.play();if(p&&p.catch)p.catch(function(){});
@@ -8717,11 +8743,13 @@ var TTS_PROVIDERS = {
     stream:function(){ return {kind:'off',checked:false,text:'常時OFF（文ごとに端末内で一括生成してから再生します）。'}; },
     refreshUI:function(active){
       var b=$('chibiBase'); if(b&&b!==document.activeElement) b.value=CFG.chibiBase||'';
+      var w=$('chibiWords'); if(w&&w!==document.activeElement){ w.value=CFG.chibiWords||''; chibiWordsShow(); }
     },
     diagModel:function(){ return 'chibi-tts int4 + chibi-yomi int4（chibi-runtime '+CHIBI_RUNTIME_VERSION+'）'; },
     prosody:{axes:["速度"],suffix:'',note:"chibi-tts：速度だけ（設定欄の値）"},
     diagRows:[
     {section:"settings",order:57,label:'chibi の取得元',value:function(){ return ChibiRt.base()?'指定あり':'Hugging Face'; },inactive:'(未使用)'},
+    {section:"settings",order:57.5,label:'chibi の読みの登録',value:function(){ return chibiWordList(CFG.chibiWords).words.length+' 語'; },inactive:'(未使用)'},
     {section:"settings",order:58,label:'chibi-tts の状態',value:function(){ return ChibiRt.info.tts?'読み込み済み':(ChibiRt.usable()||'未読み込み'); },inactive:'(未使用)'}
   ]
   }
@@ -14533,6 +14561,7 @@ $('chibiBase').oninput = function(){
   CFG.chibiBase = this.value.trim(); persistSetting("chibiBase", CFG.chibiBase);
   chibiWarned = false; keyChkShow('chkChibiMsg','','');
 };
+$('chibiWords').oninput = function(){ CFG.chibiWords = this.value; persistSetting("chibiWords", CFG.chibiWords); chibiWordsShow(); };
 $('chkChibi').onclick = function(){ chibiTry(); };
 $('chkTrans').onclick = function(){ verifyTransKey(); };
 $('chkStt').onclick   = function(){ verifySttKey(); };

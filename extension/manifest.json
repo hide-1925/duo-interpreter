@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Duo Interpreter",
   "short_name": "Duo",
-  "version": "1.4.59",
-  "version_name": "1.4.59 HTML v1.56.0 と対。端末内の音声認識・読み上げ（chibi-asr・chibi-tts）を足す",
+  "version": "1.4.60",
+  "version_name": "1.4.60 HTML v1.57.0 と対。chibi-tts で人名・社名の読みを登録できるようにする（chibi-runtime 0.6.0）",
   "optional_host_permissions": [
     "https://*/*"
   ],
