@@ -1147,7 +1147,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <select id="sttProvider">
         <option value="webspeech">🆓 ブラウザ内蔵 Web Speech API（無料・低遅延 / Chrome・Edge）</option>
         <option value="realtime">⚡ リアルタイム同時通訳（gpt-realtime-translate / Eleven Realtime）</option>
-        <option value="openai">OpenAI（gpt-4o-transcribe / whisper-1）</option>
+        <option value="openai">OpenAI（gpt-transcribe / gpt-live-transcribe）</option>
         <option value="elevenlabs">ElevenLabs Scribe v2 Realtime（ストリーミング）</option>
         <option value="assemblyai">AssemblyAI Universal-3.5 Pro Realtime（ストリーミング）</option>
         <option value="soniox">Soniox v5 Realtime（ストリーミング）</option>
@@ -1165,8 +1165,9 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       </div>
       <input type="text" id="sttModelCustom" placeholder="モデル名を直接入力" style="display:none">
       <small id="sttModelNote"></small>
+      <small id="sttRetireNote" style="display:none"></small>
       <div id="fourOField" class="field" style="display:none" data-fold="off">
-        <label>4o系の録音上限</label>
+        <label>録音の上限（gpt-transcribe・4o系）</label>
         <select id="fourOSeconds"><option value="6">6秒</option><option value="10">10秒</option><option value="14">14秒</option><option value="18">18秒</option><option value="custom">任意の秒数</option></select>
         <div id="fourOCustomField" style="display:none"><label for="fourOCustom">秒数（1〜120秒）</label><input id="fourOCustom" type="number" min="1" max="120" step="1" value="10"></div>
         <label class="settings-check switch"><input id="fourOCarry" type="checkbox" checked> 未確定の末尾を次の録音結果につなぐ</label>
@@ -1181,7 +1182,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
           （同じ言語・翻訳なし）では割れても実害が小さいので、300〜500ms まで下げられます。</p>
           <p>ストリーミングで文字が伸びていく <code>gpt-live-transcribe</code> では、この値は使いません。</p>
         </details>
-        <small>mini・4o-transcribe・話者分離版に共通。無音で早めに送信し、話し続けても指定秒数で送信します。文字は認識完了後に表示します。時間で切った録音の最後の一文は未確定で表示し、次の結果へつなぎます。保持上限は録音上限＋5秒です。秒数の変更は次の録音から反映されます。</small>
+        <small>gpt-transcribe と 4o系（mini・4o-transcribe・話者分離版）に共通。無音で早めに送信し、話し続けても指定秒数で送信します。文字は認識完了後に表示します。時間で切った録音の最後の一文は未確定で表示し、次の結果へつなぎます。保持上限は録音上限＋5秒です。秒数の変更は次の録音から反映されます。</small>
       </div>
       <div class="field" id="sttKeyField">
         <label>APIキー（翻訳と別プロバイダの場合）</label>
@@ -2839,8 +2840,8 @@ function duoNextInstall(){
   duoConferenceAudioUI();
 }
 
-var APP_VERSION = 'v1.57.0';
-var APP_BUILD = '20261226-v1570-chibi-readings';
+var APP_VERSION = 'v1.58.0';
+var APP_BUILD = '20261226-v1580-openai-stt';
 var INITIAL_FEED_EMPTY = null;
 function syncBuildBadges(){
   document.title='Duo Interpreter '+APP_VERSION+' — 多言語 双方向通訳・文字起こし';
@@ -2930,12 +2931,12 @@ var PROVIDERS = {
 
 var STT_MODELS = {
   openai:[
-    {id:'gpt-4o-mini-transcribe', note:'安価・高速（おすすめ）'},
-    {id:'gpt-live-transcribe',    note:'Realtime WebRTC・低遅延'},
-    {id:'gpt-transcribe',         note:'最新・高精度'},
-    {id:'gpt-4o-transcribe',      note:'標準グレード'},
-    {id:'gpt-4o-transcribe-diarize', note:'話者分離あり（話者ラベルを取得。会話カードは録音区間ごとに統合表示）'},
-    {id:'whisper-1',              note:'旧世代・安定'}
+    {id:'gpt-transcribe',         note:'録音ごとに送る・高精度（おすすめ）'},
+    {id:'gpt-live-transcribe',    note:'話しているあいだに文字が出る・低遅延（Realtime WebRTC）'},
+    {id:'gpt-4o-mini-transcribe', note:'2027-02-26 提供終了予定'},
+    {id:'gpt-4o-transcribe',      note:'2027-02-26 提供終了予定'},
+    {id:'gpt-4o-transcribe-diarize', note:'話者分離あり・2027-02-26 提供終了予定（後継に話者分離は無い）'},
+    {id:'whisper-1',              note:'2027-02-26 提供終了予定'}
   ],
   groq:  [{id:'whisper-large-v3-turbo', note:'高速'}, {id:'whisper-large-v3', note:'turboより高精度・やや低速'}],
   gemini:[{id:'gemini-2.5-flash', note:'高精度'}, {id:'gemini-2.5-flash-lite', note:'軽量・高速'}],
@@ -2956,8 +2957,8 @@ var STT_MODELS = {
 /* 自動フォールバックの予備に選べる会社。同じ Host の Adapter で動くもの（ストリーミング型）だけ。 */
 var STT_FALLBACK_TARGETS=[['','なし'],['openai','OpenAI gpt-live-transcribe'],['elevenlabs','ElevenLabs Scribe v2 Realtime'],['assemblyai','AssemblyAI Universal-3.5 Pro Realtime'],['soniox','Soniox v5 Realtime'],['chibi','chibi-asr（端末内）']];
 var STT_LIVE_CHOICES={
-  sttLiveDelay:{def:'low',values:[['minimal','最小（minimal）— いちばん早く出る'],['low','低（low）— 字幕向け'],['medium','中（medium）'],
-    ['high','高（high）— 音声を多めに聞いてから出す'],['xhigh','最高（xhigh）— 遅れを最大まで許す']]},
+  sttLiveDelay:{def:'low',values:[['minimal','最小（minimal）— いちばん早く出る'],['low','低（low）— 字幕向け'],['medium','中（medium）— 速さと精度の中間'],
+    ['high','高（high）— すぐ出すより精度'],['xhigh','最高（xhigh）— 遅れを最大まで許す']]},
   /* ElevenLabs。範囲は公式 SDK の検査（0.3〜3.0 秒・0.1〜0.9・50〜2000ms）の内側だけ。 */
   sttElevenLabsCommitStrategy:{def:'vad',values:[['vad','無音で確定（VAD）'],['manual','Duo の区切りで確定（手動）']]},
   sttElevenLabsVadSilenceSecs:{def:'1.5',values:[['0.3','0.3秒'],['0.5','0.5秒'],['0.7','0.7秒'],['1.0','1.0秒'],['1.5','1.5秒'],['2.0','2.0秒'],['3.0','3.0秒']]},
@@ -3383,6 +3384,7 @@ function loadCfg(){
   if(legacyRaw!==null){ saveKeys(); store.del('di.keys'); store.del('di.remember'); }
   if (!CFG.model)    CFG.model    = defaultModel(CFG.provider);
   groqRetiredModelFix();
+  openaiSttRetiredFix();
   if (!CFG.sttModel) CFG.sttModel = defaultSttModel(CFG.sttProvider);
   if (!CFG.ttsModel) CFG.ttsModel = TTS_MODELS[0].id;
 }
@@ -3395,6 +3397,27 @@ function groqRetiredModelFix(){
   GROQ_MODEL_FIXED = { from:CFG.model, to:defaultModel('groq') };
   CFG.model = GROQ_MODEL_FIXED.to; persistSetting('model', CFG.model);
   return true;
+}
+/* OpenAI は whisper-1 と gpt-4o 系の文字起こしを 2027-02-26 に終える（公式の deprecations、2026-08-26 告知）。
+   その日までは選んだまま使い、設定画面で終了日を知らせる。その日からは認識が毎回失敗するので、
+   公式の移行先のうち、同じ録音ファイル型の gpt-transcribe に置き換える。 */
+function openaiSttRetireDate(id){
+  id = String(id || '').trim();
+  if (id === 'gpt-4o-mini-transcribe-2025-03-20') return '2027-01-20';
+  return /^(?:whisper-1|gpt-4o(?:-mini)?-transcribe(?:-diarize)?(?:-\d{4}-\d{2}-\d{2})?)$/.test(id) ? '2027-02-26' : '';
+}
+var OPENAI_STT_FIXED = null;
+function openaiSttRetiredFix(now){
+  var date = CFG.sttProvider === 'openai' ? openaiSttRetireDate(CFG.sttModel) : '';
+  if (!date || (now || Date.now()) < Date.parse(date + 'T00:00:00Z')) return false;
+  OPENAI_STT_FIXED = { from:CFG.sttModel, to:defaultSttModel('openai') };
+  CFG.sttModel = OPENAI_STT_FIXED.to; persistSetting('sttModel', CFG.sttModel);
+  return true;
+}
+function openaiSttRetireNote(){
+  var date = CFG.sttProvider === 'openai' ? openaiSttRetireDate(CFG.sttModel) : '';
+  return date ? '⚠ ' + CFG.sttModel + ' は OpenAI が ' + date + ' に提供を終えます。gpt-transcribe（録音ごと）か gpt-live-transcribe（話しているあいだに文字が出る）に替えてください。'
+    + (/-diarize/.test(CFG.sttModel) ? '後継の2つに話者分離はありません。' : '') : '';
 }
 function firstId(list){ var a = normList(list); return a.length ? a[0].id : ''; }
 function defaultModel(p){ var P = PROVIDERS[p]; return P ? firstId(P.models) : ''; }
@@ -11400,7 +11423,7 @@ WebSpeechTrackEngine.prototype.dropRelay=function(){
 WebSpeechTrackEngine.prototype.quickFail=function(){
   var addon=this.addonTrack();
   this.fail((addon?'アドオンのタブ音声では':'この共有音声では')+'、Chrome の Web Speech が認識を始められませんでした（network）',null,
-    addon?'⚙→音声認識で gpt-4o-mini-transcribe などの外部APIを選んでください。'
+    addon?'⚙→音声認識で gpt-transcribe などの外部APIを選んでください。'
       +'アドオンの字幕表示を使わず、HTML本体の画面共有なら Web Speech で認識できます。'
       :'ネットワークを確認するか、⚙→音声認識で外部APIを選んでください。');
 };
@@ -11656,13 +11679,14 @@ function pickMime(){
 /* Bounded recorded-audio recognition. Transport chunks and readable cards have
    independent boundaries. No live/Reatime model substitution is performed. */
 function fourOFileModel(model){var m=String(model==null?CFG.sttModel:model).trim();
-  return (CFG.sttProvider==='openai'&&/^gpt-4o(?:-mini)?-transcribe(?:$|-)/.test(m))||(CFG.sttProvider==='openrouter'&&/^openai\/gpt-4o(?:-mini)?-transcribe(?:$|-)/.test(m));}
+  return (CFG.sttProvider==='openai'&&/^gpt-(?:4o-(?:mini-)?)?transcribe(?:$|-)/.test(m))||(CFG.sttProvider==='openrouter'&&/^openai\/gpt-(?:4o-(?:mini-)?)?transcribe(?:$|-)/.test(m));}
 function fourOSeconds(value){var n=Number(value);return isFinite(n)&&n>=1&&n<=120?Math.round(n):10;}
 function fourOSettingsUI(){
   var field=$('fourOField');if(!field)return;field.style.display=fourOFileModel()?'':'none';
   var n=fourOSeconds(CFG.fourOSeconds),preset=[6,10,14,18].indexOf(n)>=0;
   $('fourOSeconds').value=preset?String(n):'custom';$('fourOCustom').value=n;
   $('fourOCustomField').style.display=preset?'none':'';$('fourOCarry').checked=CFG.fourOCarry!==false;
+  var note=openaiSttRetireNote();$('sttRetireNote').textContent=note;$('sttRetireNote').style.display=note?'':'none';
 }
 function fourOSetSeconds(value){
   var n=Number(value);if(!isFinite(n)||n<1||n>120||n!==Math.round(n)){toast('録音上限は1〜120秒の整数で指定してください');fourOSettingsUI();return;}
@@ -12033,7 +12057,7 @@ function sttCall(blob, lang,requestOptions){
   // モデル名が空だと OpenAI が 400「you must provide a model parameter」を返すため必ず補う
   var mdl = (requestOptions.model||CFG.sttModel||'').trim();
   if (!mdl || mdl.charAt(0) === '('){
-    mdl = defaultSttModel(p) || 'gpt-4o-mini-transcribe';
+    mdl = defaultSttModel(p) || 'gpt-transcribe';
     CFG.sttModel = mdl; persistSetting("sttModel", mdl);
   }
   if(p==='openai'&&/^gpt-live-transcribe(?:$|-)/.test(mdl))
@@ -12050,12 +12074,25 @@ function sttCall(blob, lang,requestOptions){
   // AUTO で2人の言語が違う場合は language を送らず、AI側に言語を自動判定させる。
   // その代わり、どちらかの言語であることは prompt で伝える（それ以外の言語で返させない）。
   var autoDetect = sttAutoDetect(requestOptions);
-  if (!autoDetect) fd.append('language', L(lang).g.split('-')[0]);
+  /* gpt-transcribe は言語・語・文脈を別々の欄で受け取る（公式ガイド）。言語は languages で、
+     language と両方は送れない。中国語は zh-cn / zh-tw の形で簡体・繁体も伝えられる。
+     prompt には録音の文脈だけを入れる（「文字起こしして」という指示は書かない）。
+     keywords に < > 改行が1つでもあるとリクエスト全体が断られるので、その語は外す。 */
+  var gptTranscribe = p === 'openai' && /^gpt-transcribe(?:$|-)/.test(mdl);
+  if (gptTranscribe){
+    var langs = (autoDetect ? [CFG.langA, CFG.langB] : [lang]).map(function(x){ return L(x).g.toLowerCase(); });
+    langs.filter(function(x, i, a){ return a.indexOf(x) === i; }).forEach(function(x){ fd.append('languages[]', x); });
+    CFG.glossary.slice(0,60).map(function(g){ return String(g.s || '').trim(); })
+      .filter(function(x){ return x && x.length <= 50 && !/[<>\r\n]/.test(x); })
+      .forEach(function(x){ fd.append('keywords[]', x); });
+    if (CFG.ctx) fd.append('prompt', String(CFG.ctx).slice(0,600));
+  }
+  else if (!autoDetect) fd.append('language', L(lang).g.split('-')[0]);
   var terms = CFG.glossary.slice(0,60).map(function(r){ return r.s; }).filter(Boolean).join(', '), hints=[];
   hints.push('Transcribe verbatim with natural punctuation. Do not add, omit, paraphrase, or translate words.');
   if (autoDetect) hints.push('The speech is in '+L(CFG.langA).en+' or '+L(CFG.langB).en+'.');
   if (terms) hints.push('Terminology: '+terms);
-  if (hints.length && !diarize) fd.append('prompt', hints.join('\n'));
+  if (hints.length && !diarize && !gptTranscribe) fd.append('prompt', hints.join('\n'));
   return fetch((STT_BASE[p]||STT_BASE.openai) + '/audio/transcriptions', {
     method:'POST', headers:{ 'Authorization':'Bearer '+key }, body: fd, signal:requestOptions.signal
   }).then(chk).then(function(j){
@@ -13484,7 +13521,7 @@ function sttLiveMetricsFlush(host,now,force){
 var STT_LIVE_PANELS=[
   {provider:'openai',rows:[
     {prop:'sttLiveDelay',label:'文字が出る速さと精度（delay）',
-     help:'高いほど文字が出るのが遅れ、難しい音声で精度が上がることがあります。段ごとのミリ秒は公式に決まっていないので、実測で比べてください。'}]},
+     help:'速さと精度は引き換えです。高いほど前後の音声を多く聞いてから文字を出すので、出るのが遅れ、聞き間違いが減ることがあります。段ごとのミリ秒は公式に決まっていないので、実際の音声で比べてください。'}]},
   {provider:'elevenlabs',rows:[
     {prop:'sttElevenLabsCommitStrategy',label:'確定のしかた',
      help:'「無音で確定」は ElevenLabs が無音を聞いて区切ります。「Duo の区切りで確定」は、Duo がカードを閉じたときに ElevenLabs にも確定させます。'},
@@ -15621,6 +15658,8 @@ function classifyModels(ids){
   var out = { chat:[], stt:[], tts:[] };
   ids.forEach(function(id){
     var s = id.toLowerCase();
+    // gpt-realtime-whisper は録音ファイルを受け取らない。gpt-live-1 系は会話用の音声モデルで、文字起こしにも翻訳にも使えない
+    if (/^gpt-realtime|^gpt-live-(?!transcribe)/.test(s)) return;
     if (s.indexOf('transcribe') >= 0 || s.indexOf('whisper') >= 0) out.stt.push({id:id});
     else if (s.indexOf('tts') >= 0 || s.indexOf('speech') >= 0 || /orpheus|playai/.test(s)) out.tts.push({id:id});
     // realtime / audio 系は WebSocket 専用のため、この画面の翻訳用途では使えない
@@ -15735,8 +15774,17 @@ function sttModelsFor(prov){
   if (prov === 'webspeech') return STT_MODELS.webspeech;
   if (prov === 'openrouter'){ var hit = hubCached('openrouter', 'stt'); return hit ? hit.models.map(function(m){ return { id:m.id }; }) : []; }
   var c = MODEL_CACHE[prov];
-  if (c && c.stt && c.stt.length) return c.stt;
+  if (c && c.stt && c.stt.length) return prov === 'openai' ? openaiSttSorted(c.stt) : c.stt;
   return STT_MODELS[prov] || [];
+}
+/* 取得した一覧は名前順なので、終わる予定の gpt-4o 系が先頭に来る。内蔵の並び（今のモデルが先）に揃え、
+   終わる予定の版（日付付きを含む）は最後に置いて終了日を付ける。 */
+function openaiSttSorted(list){
+  var order = {}; STT_MODELS.openai.forEach(function(m,i){ order[m.id] = i; });
+  var rank = function(m){ return order[m.id] !== undefined ? order[m.id] : openaiSttRetireDate(m.id) ? 900 : 500; };
+  var last = function(m){ return openaiSttRetireDate(m.id) ? 1 : 0; };
+  return normList(list).slice().sort(function(a,b){ return last(a) - last(b) || rank(a) - rank(b) || a.id.localeCompare(b.id); })
+    .map(function(m){ var d = openaiSttRetireDate(m.id); return !m.note && d && order[m.id] === undefined ? { id:m.id, note:d + ' 提供終了予定' } : m; });
 }
 function ttsModelsFor(){
   var c = MODEL_CACHE['openai'];
@@ -16854,7 +16902,7 @@ var DIAG_ROWS = [
   {section:"settings",order:2,label:'音声認識(STT)',value:function(ctx){ return CFG.sttProvider +
     (CFG.sttProvider === 'openrouter' ? '（JSON・input_audio' + (OR_STT_WAV[CFG.sttModel] ? '・WAVに変換して送信' : '') + '）' : ''); }},
   {section:"settings",order:3,label:'STTモデル',value:function(ctx){ return CFG.sttModel; }},
-  {section:"settings",order:4,label:'4o系の録音上限',value:function(ctx){ return fourOFileModel()?fourOSeconds(CFG.fourOSeconds)+'秒／末尾繰越 '+(CFG.fourOCarry!==false?'ON':'OFF')+'／無音待ち '+sttSilenceHoldMs()+'ms／録音ファイルAPI'+
+  {section:"settings",order:4,label:'録音の上限（gpt-transcribe・4o系）',value:function(ctx){ return fourOFileModel()?fourOSeconds(CFG.fourOSeconds)+'秒／末尾繰越 '+(CFG.fourOCarry!==false?'ON':'OFF')+'／無音待ち '+sttSilenceHoldMs()+'ms／録音ファイルAPI'+
     '／カード '+(segEnabled()?'話し続けるあいだ1枚（間 '+(FOURO_CARD_GAP_MS/1000)+'秒・'+(FOURO_CARD_MAX_MS/1000)+'秒か'+FOURO_CARD_MAX_CHARS+'字で文の切れ目）・訳と読み上げは文ごと':'録音ごと（逐次読み上げOFF）'):'(未使用)'; }},
   {section:"settings",order:5,label:'有効なSTT通信方式',value:function(ctx){ return diagSttTransport(); }},
   {section:"settings",order:6,label:'gpt-live発話確定',value:function(ctx){ return isStreamingStt() ? 'カードを閉じる合図 '+sttLiveCardClose(sttLiveProviderId())+' / '+ (segEnabled()?'逐次部分翻訳＋文脈・無音・文字停止でカード確定／TTS待ちとは独立':'文脈末尾＋音声無音＋文字差分停止（早期650ms／最長3秒で確定）') : '(未使用)'; }},
@@ -20341,6 +20389,10 @@ dlog('app','build',{id:APP_BUILD,voicevoxApi:'v3'});
 if (GROQ_MODEL_FIXED){
   dlog('models','groq-model-retired',GROQ_MODEL_FIXED);
   setTimeout(function(){ toast('Groq の ' + GROQ_MODEL_FIXED.from + ' は提供が終わったため、翻訳モデルを ' + GROQ_MODEL_FIXED.to + ' に替えました。', true); }, 800);
+}
+if (OPENAI_STT_FIXED){
+  dlog('models','openai-stt-retired',OPENAI_STT_FIXED);
+  setTimeout(function(){ toast('OpenAI の ' + OPENAI_STT_FIXED.from + ' は提供が終わったため、音声認識を ' + OPENAI_STT_FIXED.to + ' に替えました。', true); }, 900);
 }
 
 /* =========================================================================

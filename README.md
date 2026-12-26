@@ -892,7 +892,7 @@ https://hub.aivis-project.com/aivm-models/47e53151-a378-46f3-abee-ce13aa07feb1
 | ------------------------ | ------------------------------------------------------------- |
 | 🆓 ブラウザ内蔵 Web Speech API | 無料・低遅延。Chrome / Edge 系、マイク入力のみ。AUTO切替は使えません                   |
 | ⚡ リアルタイム同時通訳             | OpenAI `gpt-realtime-translate`、または ElevenLabs Eleven Realtime（`eleven_realtime_v1_mini`／`eleven_realtime_v1_max`・1発話ごとに訳す・未検証）。訳す方向はA→B／B→A／両方向の3択。1接続につき1方向（両方向は2接続・料金2倍）       |
-| OpenAI                   | `gpt-4o-transcribe` / `whisper-1`                             |
+| OpenAI                   | `gpt-transcribe`（既定・録音ごと）／ `gpt-live-transcribe`（話しているあいだに文字が出る。速さと精度を5段階で選べる）。`whisper-1` と `gpt-4o` 系の文字起こしは 2027-02-26 に提供終了予定 |
 | xAI Grok                 | 25言語。モデル選択は不要。キーは翻訳側の xAI と共通。**中国語は非対応**（言語指定を送らず自動判定にまかせます） |
 | Groq Whisper             | 高速・安価                                                         |
 | Google Gemini            | 音声理解                                                          |

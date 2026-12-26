@@ -1147,7 +1147,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <select id="sttProvider">
         <option value="webspeech">🆓 ブラウザ内蔵 Web Speech API（無料・低遅延 / Chrome・Edge）</option>
         <option value="realtime">⚡ リアルタイム同時通訳（gpt-realtime-translate / Eleven Realtime）</option>
-        <option value="openai">OpenAI（gpt-4o-transcribe / whisper-1）</option>
+        <option value="openai">OpenAI（gpt-transcribe / gpt-live-transcribe）</option>
         <option value="elevenlabs">ElevenLabs Scribe v2 Realtime（ストリーミング）</option>
         <option value="assemblyai">AssemblyAI Universal-3.5 Pro Realtime（ストリーミング）</option>
         <option value="soniox">Soniox v5 Realtime（ストリーミング）</option>
@@ -1165,8 +1165,9 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       </div>
       <input type="text" id="sttModelCustom" placeholder="モデル名を直接入力" style="display:none">
       <small id="sttModelNote"></small>
+      <small id="sttRetireNote" style="display:none"></small>
       <div id="fourOField" class="field" style="display:none" data-fold="off">
-        <label>4o系の録音上限</label>
+        <label>録音の上限（gpt-transcribe・4o系）</label>
         <select id="fourOSeconds"><option value="6">6秒</option><option value="10">10秒</option><option value="14">14秒</option><option value="18">18秒</option><option value="custom">任意の秒数</option></select>
         <div id="fourOCustomField" style="display:none"><label for="fourOCustom">秒数（1〜120秒）</label><input id="fourOCustom" type="number" min="1" max="120" step="1" value="10"></div>
         <label class="settings-check switch"><input id="fourOCarry" type="checkbox" checked> 未確定の末尾を次の録音結果につなぐ</label>
@@ -1181,7 +1182,7 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
           （同じ言語・翻訳なし）では割れても実害が小さいので、300〜500ms まで下げられます。</p>
           <p>ストリーミングで文字が伸びていく <code>gpt-live-transcribe</code> では、この値は使いません。</p>
         </details>
-        <small>mini・4o-transcribe・話者分離版に共通。無音で早めに送信し、話し続けても指定秒数で送信します。文字は認識完了後に表示します。時間で切った録音の最後の一文は未確定で表示し、次の結果へつなぎます。保持上限は録音上限＋5秒です。秒数の変更は次の録音から反映されます。</small>
+        <small>gpt-transcribe と 4o系（mini・4o-transcribe・話者分離版）に共通。無音で早めに送信し、話し続けても指定秒数で送信します。文字は認識完了後に表示します。時間で切った録音の最後の一文は未確定で表示し、次の結果へつなぎます。保持上限は録音上限＋5秒です。秒数の変更は次の録音から反映されます。</small>
       </div>
       <div class="field" id="sttKeyField">
         <label>APIキー（翻訳と別プロバイダの場合）</label>
