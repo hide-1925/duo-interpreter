@@ -415,6 +415,22 @@
       "extensionAppJsSha256": "f90ae054364edb12f61d03044fc13b6e0a920d782360b706322c39e106df903e",
       "extensionZipSha256": "61593b7585c4be63cd2a34347fb5b9d25870225a811773c62838895e5c5b015c",
       "summary": "端末の中だけで動く音声認識と読み上げを足した（ローカル推論開発仕様書の案B・案C の最初の形）。chibi-runtime 0.4.0（Apache-2.0）の asr・tts・yomi を vendor/ に同梱し、chibi-worker.mjs を Web Worker で動かす。読み上げ chibi-tts は日本語だけを読み、WAV にして既存の再生列（会議送出・出力先も同じ）へ渡す。認識 chibi-asr は WebSocket の形を真似た ChibiAsrSocket で既存のストリーミング認識の Host につなぎ、キー不要で自動フォールバックの予備にもなる。モデルは初回だけ Hugging Face から取得し、版・サイズ・SHA-256 を照合して Cache Storage に置く。取得元は https のフォルダに差し替えられる。拡張の CSP に wasm-unsafe-eval を足した。音声と本文は端末の外へ出さない"
+    },
+    "v1.57.0": {
+      "build": "20261226-v1570-chibi-readings",
+      "extension": "1.4.60",
+      "indexHtmlSha256": "3cb1cc45c6b1a5b06427ee3092e7e87621de0975b254f2d9a22d4e8ec73e3716",
+      "extensionAppJsSha256": "bbc200ac4f9bbb4aef23c3dfd7ceda6d7b4b7cc0c53c2cf523bc5ed8df668802",
+      "extensionZipSha256": "e122a3a426743b30b1236b4d0778ce80013731511f67492ab1323c1e2aaea465",
+      "summary": "端末内の読み上げ（chibi-tts）で、人名・社名の読みとアクセントを登録できるようにした（1行に「語=読み」、200語まで。使えない行は番号で知らせて外す）。同梱の chibi-runtime を 0.4.0 から 0.6.0 に上げ、句読点のないとても長い文を黙って読み飛ばす不具合が直った。モデルの版と SHA-256 は同じなので取得し直しは起きない。登録した語は端末の外へ送らず、動作ログには語数だけを残す"
+    },
+    "v1.58.0": {
+      "build": "20261226-v1580-openai-stt",
+      "extension": "1.4.61",
+      "indexHtmlSha256": "b8e96d002b4dd6622764971b5971257a93f65457b412056bf33d92a8092fdb77",
+      "extensionAppJsSha256": "9f2042722c3df5a235d7ef2db262fb03f245de9584f6e44d04753f4f5522bcc6",
+      "extensionZipSha256": "0b0c9f5af42f47d9631b4c25fd0eebc44a60b09bad5b2373083e5f431822bb53",
+      "summary": "OpenAI の音声認識を今のモデルに揃えた。既定を gpt-transcribe に変え、2027-02-26 に提供が終わる whisper-1 と gpt-4o 系の文字起こしには終了日を付けて一覧の最後に置き、その日から自動で gpt-transcribe に置き換える。gpt-transcribe には言語・用語集・会議の背景を公式の欄（languages・keywords・prompt）で送り、録音の上限と末尾のつなぎも効くようにした。取得した一覧から、録音の文字起こしや翻訳に使えない gpt-realtime-whisper と gpt-live-1 系を外した"
     }
   }
 }

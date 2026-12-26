@@ -44,6 +44,8 @@ const tests=[];
       /* ほかのモデルに替えると欄は消える。 */
       fourOSetModel('gpt-4o-mini-transcribe');
       out.hiddenForRest=panel.style.display==='none';
+      const rn=document.getElementById('sttRetireNote');out.retireOld=[rn.style.display,rn.textContent];
+      fourOSetModel('gpt-transcribe');out.retireNew=rn.style.display;out.recField=document.getElementById('fourOField').style.display;
       fourOSetModel('gpt-live-transcribe');
       return out;
     });
@@ -52,6 +54,8 @@ const tests=[];
     assert.ok(r.shownForLive&&r.openaiRow,'shown for gpt-live-transcribe');
     assert.ok(r.hiddenForRest,'hidden again for a file-based model');
     tests.push('the panel appears only while a streaming model is selected');
+    assert.equal(r.retireOld[0],'');assert.match(r.retireOld[1],/gpt-4o-mini-transcribe は OpenAI が 2027-02-26/);assert.equal(r.retireNew,'none');assert.equal(r.recField,'');
+    tests.push('a model that will shut down shows its date; gpt-transcribe does not, and has the recording limit');
     assert.equal(r.tag,'SELECT');assert.equal(r.value,'low');
     assert.deepEqual(r.options.map(o=>o[0]),['minimal','low','medium','high','xhigh']);
     assert.deepEqual(r.options.filter(o=>o[1].includes('（既定）')).map(o=>o[0]),['low'],'only the default carries （既定）');

@@ -88,7 +88,7 @@ await test('when the relay also fails quickly the engine stops and says why',asy
   assert.equal(w.names().filter(n=>n==='track-start').length,starts,'no more restarts after stopping');
   assert.equal(w.toasts.length,1);
   assert.match(w.toasts[0],/アドオンのタブ音声/);assert.match(w.toasts[0],/network/);
-  assert.match(w.toasts[0],/gpt-4o-mini-transcribe/);assert.match(w.toasts[0],/画面共有/);
+  assert.match(w.toasts[0],/gpt-transcribe/);assert.match(w.toasts[0],/画面共有/);
   assert.equal(w.contexts[0].closed,true,'the relay context is closed');
   const f=w.logs.find(l=>l.m==='track-FAIL').d;assert.equal(f.relay,true);assert.equal(f.addon,true);
 });
