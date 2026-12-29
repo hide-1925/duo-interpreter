@@ -548,6 +548,10 @@
   .mpick-name em{font-style:normal;font-size:11px;color:var(--a);margin-left:6px}
   .mpick-id{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--dim);word-break:break-all}
   .mpick-meta,.mpick-lat{font-size:12px;color:var(--dim)}
+  .mpick-zdr{font-size:12px;color:var(--dim)}
+  #mpickZdrWrap{padding:10px 14px 0}
+  #mpickZdrNote{display:block;font-size:12px;color:var(--dim)}
+  .mpick-zdr.no{color:var(--warn);font-weight:600}
   .mpick-filters{display:flex;flex-wrap:wrap;gap:12px;font-size:13px}
   .mpick-crumb{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
   .mpick-foot{border-top:1px solid var(--line);padding:10px 14px;display:flex;flex-direction:column;gap:6px}
@@ -1084,7 +1088,8 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <div id="orTransOpts" style="display:none">
         <div class="tunerow"><span>提供元の選び方</span><select id="orRoute">
           <option value="latency">速さ優先（既定）</option><option value="price">安さ優先</option><option value="auto">OpenRouter に任せる</option></select></div>
-        <label class="settings-check switch"><input id="orZdr" type="checkbox"> データを残さない提供元だけ使う（翻訳）</label>
+        <label class="settings-check switch"><input id="orZdr" type="checkbox"> データを残さない提供元だけ使う（ZDR・OpenRouter の全用途）</label>
+        <small id="orZdrNote" aria-live="polite"></small>
         <div class="row"><button class="btn ghost" id="orTest" type="button">接続テスト（少額の料金がかかります）</button></div>
         <small id="orTestOut" aria-live="polite"></small>
         <small>会議の文字と音声は、OpenRouter と、選んだモデルの提供元に渡ります。</small>
@@ -1166,6 +1171,10 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <input type="text" id="sttModelCustom" placeholder="モデル名を直接入力" style="display:none">
       <small id="sttModelNote"></small>
       <small id="sttRetireNote" style="display:none"></small>
+      <div id="orSttOpts" style="display:none">
+        <label class="settings-check switch"><input id="orZdrStt" type="checkbox"> データを残さない提供元だけ使う（ZDR・OpenRouter の全用途）</label>
+        <small id="orZdrSttNote" aria-live="polite"></small>
+      </div>
       <div id="fourOField" class="field" style="display:none" data-fold="off">
         <label>録音の上限（gpt-transcribe・4o系）</label>
         <select id="fourOSeconds"><option value="6">6秒</option><option value="10">10秒</option><option value="14">14秒</option><option value="18">18秒</option><option value="custom">任意の秒数</option></select>
@@ -1443,6 +1452,8 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
           <button class="btn ghost" id="orTtsFetch" type="button" title="OpenRouter の読み上げモデル一覧を取り直す">🔄 更新</button>
         </div>
         <input type="text" id="orTtsModelCustom" placeholder="モデル名を直接入力" style="display:none">
+        <label class="settings-check switch"><input id="orZdrTts" type="checkbox"> データを残さない提供元だけ使う（ZDR・OpenRouter の全用途）</label>
+        <small id="orZdrTtsNote" aria-live="polite"></small>
         <div class="sublabel">APIキー</div>
         <div class="keyline">
           <input type="password" id="orTtsKey" placeholder="OpenRouter APIキー（空欄なら翻訳欄のキーを使用）" autocomplete="off">
@@ -2840,8 +2851,8 @@ function duoNextInstall(){
   duoConferenceAudioUI();
 }
 
-var APP_VERSION = 'v1.58.0';
-var APP_BUILD = '20261226-v1580-openai-stt';
+var APP_VERSION = 'v1.59.0';
+var APP_BUILD = '20261229-v1590-openrouter-zdr';
 var INITIAL_FEED_EMPTY = null;
 function syncBuildBadges(){
   document.title='Duo Interpreter '+APP_VERSION+' — 多言語 双方向通訳・文字起こし';
@@ -3077,6 +3088,7 @@ var CONFIG_SCHEMA = [
   /* OpenRouter の提供元の選び方（provider.sort）。同時通訳では速さを優先する。 */
   { prop:"orRoute", key:'di.orRoute', embed:'orRoute', def:'latency', coerce:function(raw){ return /^(latency|price|auto)$/.test(raw) ? raw : 'latency'; }, portable:true, el:"orRoute" },
   { prop:"orZdr", key:'di.orZdr', embed:'orZdr', def:'0', type:'bool', portable:true, el:"orZdr" },
+  { prop:"orShowNonZdr", key:'di.orShowNonZdr', embed:'orShowNonZdr', def:'0', type:'bool', portable:true },
   { prop:"tone", key:'di.tone', embed:'tone', def:'business', portable:true, el:"tone" },
   { prop:"ctx", key:'di.ctx', embed:'ctx', def:'', portable:true, el:"ctx" },
   { prop:"sttProvider", key:'di.sttp', embed:'sttProvider', def:'webspeech', portable:true, el:"sttProvider", bind:'custom' },
@@ -3836,6 +3848,7 @@ function camTranslate(dataUrl, to){
     ]}]
   };
   if (!isReasoningModel(body.model)) body.temperature = 0.2;
+  if (CFG.provider === 'openrouter' && transKey()) orApplyPolicy(body);
   return fetch(base + '/chat/completions', { method:'POST', headers:h, body: JSON.stringify(body) })
     .then(chk).then(function(j){ return camParse(j.choices[0].message.content); });
 }
@@ -6809,6 +6822,7 @@ function orSpeechFetch(text, seat, plan, model){
   if (voice) body.voice = voice;
   var apiSpeed = /^openai\//.test(body.model);
   if (apiSpeed && plan && plan.rate !== 1) body.speed = prosodyRound(plan.rate, 3);
+  orApplyPolicy(body);
   return fetch(OR_BASE + '/audio/speech', { method:'POST', headers:orHeaders(orTtsKey(), true), body:JSON.stringify(body) }).then(function(r){
     if (!r.ok) return hubHttpError(r, 'openrouter-speech');
     var ct = ''; try{ ct = String(r.headers.get('content-type') || ''); }catch(e){}
@@ -6892,7 +6906,8 @@ function orTtsRefreshUI(active){
   if (!$('orTtsOnly')) return;
   var k = $('orTtsKey'); if (k && k !== document.activeElement) k.value = KEYS['tts:openrouter'] || '';
   if (!active) return;
-  renderCombo('orTtsModel', 'orTtsModelCustom', hubTtsModelList('openrouter'), CFG.orTtsModel, function(v){
+  orZdrEnsure('tts'); orZdrNotes();
+  renderCombo('orTtsModel', 'orTtsModelCustom', orZdrList('tts', hubTtsModelList('openrouter'), CFG.orTtsModel), CFG.orTtsModel, function(v){
     CFG.orTtsModel = v; persistSetting('orTtsModel', v); refreshVvUI();
   });
   var vs = orTtsVoices();
@@ -12148,6 +12163,7 @@ function openrouterSTT(blob, lang, requestOptions){
     if (autoDetect) hints.push('The speech is in ' + L(CFG.langA).en + ' or ' + L(CFG.langB).en + '.');
     body.provider = { options:{ openai:{ prompt:hints.join('\n') } } };
   }
+  orApplyPolicy(body);
   function send(asWav){
     return (asWav ? blobToWav16k(blob) : Promise.resolve(blob)).then(function(b){ return blobToB64(b); }).then(function(b64){
       body.input_audio = { data:b64, format:asWav ? 'wav' : sttAudioFormat(blob) };
@@ -12167,7 +12183,7 @@ function openrouterSTT(blob, lang, requestOptions){
     return send(true);
   }).then(function(j){
     if (!openrouterSTT.logged || openrouterSTT.logged !== mdl){ openrouterSTT.logged = mdl;
-      dlog('stt', 'openrouter-stt', { model:mdl, format:body.input_audio.format, language:body.language || 'auto', prompt:!!body.provider }); }
+      dlog('stt', 'openrouter-stt', { model:mdl, format:body.input_audio.format, language:body.language || 'auto', prompt:!!(body.provider && body.provider.options), zdr:!!(body.provider && body.provider.zdr) }); }
     return (j && j.text) || '';
   });
 }
@@ -12183,7 +12199,7 @@ function hubTryStt(prov, id){
   }
   var key = hubKeyFor('openrouter', 'stt'); if (!key) return Promise.reject(new Error('OpenRouter のAPIキーが未入力です'));
   return fetch(OR_BASE + '/audio/transcriptions', { method:'POST', headers:orHeaders(key, true),
-    body:JSON.stringify({ model:id, input_audio:{ data:orSilentWavB64(600), format:'wav' }, language:(CFG.langB || 'ja').split('-')[0] }) })
+    body:JSON.stringify(orApplyPolicy({ model:id, input_audio:{ data:orSilentWavB64(600), format:'wav' }, language:(CFG.langB || 'ja').split('-')[0] })) })
     .then(chk).then(function(){ return '通信OK（無音を送ったので文字は返りません）'; });
 }
 /* OpenRouter を選んだとき、一覧（キー無しで取れる）を読み、モデルが空ならよく使われているものを入れる */
@@ -12192,8 +12208,8 @@ function orSttEnsure(){
     if (CFG.sttProvider !== 'openrouter') return;
     if (CFG.sttModel && models.some(function(m){ return m.id === CFG.sttModel; })){ refreshProviderUI(); return; }
     var pop = HUB_PRESETS.filter(function(p){ return p.id === 'popular'; })[0];
-    return hubReco('openrouter', 'stt', pop, false).catch(function(){ return []; }).then(function(reco){
-      var pick = (reco[0] || models[0] || {}).id || '';
+    return hubReco('openrouter', 'stt', pop, false, !CFG.orShowNonZdr).catch(function(){ return []; }).then(function(reco){
+      var pick = (reco[0] || models.filter(function(m){ return orZdrShown('stt', m.id); })[0] || models[0] || {}).id || '';
       if (pick && CFG.sttProvider === 'openrouter' && !CFG.sttModel){ CFG.sttModel = pick; persistSetting('sttModel', pick); }
       refreshProviderUI();
     });
@@ -14470,6 +14486,7 @@ function startAll(){
   if (CFG.sttProvider!=='realtime' && p.key && !transKey()){ toast('APIキーを設定してください（⚙ → 翻訳）'); openDrawer(true); return; }
   if (CFG.sttProvider!=='realtime' && p.baseEditable && !CFG.baseUrl){ toast('Base URL を入力してください'); openDrawer(true); return; }
 
+  orZdrStartCheck();
   sessionGen++;
   S.running = true;segStartProgress();
   resetProsodyCaps(CFG.prosodyOn,true);
@@ -15084,8 +15101,10 @@ function hubTier(arr, prov){
   var keep = {};
   normList((PROVIDERS[prov] && PROVIDERS[prov].models) || []).forEach(function(m){ keep[m.id] = 1; });
   HUB_PRESETS.forEach(function(p){
-    var hit = HUB.reco[prov + ':text:' + p.id];
-    if (hit) hit.models.forEach(function(m){ keep[m.id] = 1; });
+    [false, true].forEach(function(z){
+      var hit = HUB.reco[hubRecoKey(prov, 'text', p.id, z)];
+      if (hit) hit.models.forEach(function(m){ keep[m.id] = 1; });
+    });
   });
   keep[CFG.model] = 1;
   var primary = [], rest = [];
@@ -15178,6 +15197,7 @@ function renderCombo(selId, custId, list, current, onSet){
      （text＝翻訳、transcription＝STT、speech＝TTS）。並べ替え（sort）もサーバーに任せる。
    - Groq の一覧には機能の情報が無いので、名前で分ける（whisper＝STT、orpheus・tts＝TTS）。
      速さ・性能の情報も無いので、おすすめは内蔵の候補のうち一覧にあるものだけを出す。
+   - 「:batch」の付くモデルは一括処理の API 専用で、会話では呼べないので一覧から外す。
    - 取得した一覧は機能ごとに24時間ブラウザに置く。「🔄 更新」で取り直す。 */
 var OR_BASE = 'https://openrouter.ai/api/v1';
 var HUB_TTL_MS = 24*3600*1000;
@@ -15208,6 +15228,7 @@ function orHeaders(key, json){
 }
 function hubModality(kind){ return kind === 'stt' ? 'transcription' : kind === 'tts' ? 'speech' : 'text'; }
 function hubNum(v){ var n = parseFloat(v); return isFinite(n) ? n : 0; }
+function hubLiveModel(m){ return !!(m && m.id) && !/:batch$/.test(m.id); }
 function hubNormOR(m){
   var arch = m.architecture || {}, pr = m.pricing || {}, rs = m.reasoning || null, id = String(m.id || '');
   var price = { prompt:hubNum(pr.prompt), completion:hubNum(pr.completion), audio:hubNum(pr.audio),
@@ -15264,7 +15285,7 @@ function hubList(prov, kind, force){
     });
   } else {
     job = fetch(OR_BASE + '/models?output_modalities=' + hubModality(kind), { headers:orHeaders('', false) }).then(chk).then(function(j){
-      return (j.data || []).filter(function(m){ return m && m.id; }).map(hubNormOR);
+      return (j.data || []).filter(hubLiveModel).map(hubNormOR);
     });
   }
   return job.then(function(models){
@@ -15274,10 +15295,13 @@ function hubList(prov, kind, force){
     return models;
   });
 }
-/* おすすめ。OpenRouter は sort を付けて上位3件だけ取る（翻訳は用途 translation で絞る）。
+/* おすすめ。OpenRouter は sort を付けた並びの上位3件（翻訳は用途 translation で絞る）。
+   用途と件数は一緒に指定できない（400「Cannot provide offset or limit with category」）ので、
+   翻訳は件数を付けずに取って手元で3件にする。zdrOnly なら ZDR 対応のモデルだけから選ぶ。
    Groq は内蔵の候補のうち、そのアカウントの一覧にあるものだけ。 */
-function hubReco(prov, kind, preset, force){
-  var k = prov + ':' + kind + ':' + preset.id, hit = HUB.reco[k];
+function hubRecoKey(prov, kind, presetId, zdrOnly){ return prov + ':' + kind + ':' + presetId + (zdrOnly && prov === 'openrouter' ? ':zdr' : ''); }
+function hubReco(prov, kind, preset, force, zdrOnly){
+  var k = hubRecoKey(prov, kind, preset.id, zdrOnly), hit = HUB.reco[k];
   if (!force && hit && Date.now() - hit.at < HUB_TTL_MS) return Promise.resolve(hit.models);
   if (!force){ hit = hubStoreGet('di.hubr.' + k); if (hit && Array.isArray(hit.models)){ HUB.reco[k] = hit; return Promise.resolve(hit.models); } }
   var job;
@@ -15287,9 +15311,9 @@ function hubReco(prov, kind, preset, force){
       return ((GROQ_RECO[kind] || {})[preset.id] || []).filter(function(id){ return by[id]; }).map(function(id){ return by[id]; });
     });
   } else {
-    var q = 'output_modalities=' + hubModality(kind) + '&sort=' + hubPresetSort(preset, kind) + '&limit=3' + (kind === 'text' ? '&category=translation' : '');
+    var q = 'output_modalities=' + hubModality(kind) + '&sort=' + hubPresetSort(preset, kind) + (kind === 'text' ? '&category=translation' : '&limit=8') + (zdrOnly ? '&zdr=true' : '');
     job = fetch(OR_BASE + '/models?' + q, { headers:orHeaders('', false) }).then(chk).then(function(j){
-      return (j.data || []).filter(function(m){ return m && m.id; }).map(hubNormOR);
+      return (j.data || []).filter(hubLiveModel).slice(0, 3).map(hubNormOR);
     });
   }
   return job.then(function(models){
@@ -15300,14 +15324,95 @@ function hubReco(prov, kind, preset, force){
 }
 function hubPresetSort(preset, kind){ return (kind !== 'text' && preset.audioSort) || preset.sort; }
 function hubPresetNote(preset, kind){ return (kind !== 'text' && preset.audioNote) || preset.note; }
-/* 「データを残さない先だけ」の絞り込み用。OpenRouter だけ。 */
-function hubZdrIds(kind){
+/* ---- データを残さない提供元（ZDR：Zero Data Retention）。OpenRouter だけ ----
+   - どのモデルに ZDR の提供元があるかは、一覧を zdr=true で取ると分かる。zdr=strict は、不正利用の
+     監視のために内容を保存しうる提供元（Safety Retention）しか無いモデルを外したもの。
+   - 選択画面とモデル欄は、既定で ZDR 非対応のモデルを隠す（orShowNonZdr で出す）。調べられなかった
+     ときは隠さない。今選んでいるモデルは、非対応でも隠さず印を付ける。
+   - 隠すことと、実際に ZDR の提供元だけへ送ることは別。送り先を縛るのは orZdr（既定 OFF）で、
+     ON なら OpenRouter への要求すべて（翻訳・議事録・カメラ・音声認識・読み上げ・判断層）に付ける。 */
+function orApplyPolicy(body){
+  if (CFG.orZdr){ body.provider = body.provider || {}; body.provider.zdr = true; body.provider.data_collection = 'deny'; }
+  return body;
+}
+function hubZdrInfo(kind){
   var hit = HUB.zdr[kind];
-  if (hit && Date.now() - hit.at < HUB_TTL_MS) return Promise.resolve(hit.ids);
-  return fetch(OR_BASE + '/models?zdr=true&output_modalities=' + hubModality(kind), { headers:orHeaders('', false) }).then(chk).then(function(j){
-    var ids = {}; (j.data || []).forEach(function(m){ if (m && m.id) ids[m.id] = 1; });
-    HUB.zdr[kind] = { at:Date.now(), ids:ids };
-    return ids;
+  if (hit && Date.now() - hit.at < HUB_TTL_MS) return hit;
+  hit = hubStoreGet('di.hubz.' + kind);
+  if (hit && hit.yes){ HUB.zdr[kind] = hit; return hit; }
+  return null;
+}
+function hubZdrLoad(kind){
+  var hit = hubZdrInfo(kind);
+  if (hit) return Promise.resolve(hit);
+  function ids(mode){
+    return fetch(OR_BASE + '/models?zdr=' + mode + '&output_modalities=' + hubModality(kind), { headers:orHeaders('', false) }).then(chk).then(function(j){
+      if (!Array.isArray(j.data)) throw new Error('一覧の形が違います');
+      var o = {}; j.data.forEach(function(m){ if (m && m.id) o[m.id] = 1; }); return o;
+    });
+  }
+  return Promise.all([ids('true'), ids('strict').catch(function(){ return null; })]).then(function(a){
+    var v = { at:Date.now(), yes:a[0], strict:a[1] };
+    HUB.zdr[kind] = v; hubStoreSet('di.hubz.' + kind, v);
+    dlog('models', 'hub-zdr', { kind:kind, yes:Object.keys(a[0]).length, strict:a[1] ? Object.keys(a[1]).length : null });
+    return v;
+  });
+}
+/* 'strict'＝残さない提供元がある／'safety'＝監視のための保存がありうる提供元だけ／'none'＝非対応／''＝分からない */
+function orZdrState(kind, id){
+  var z = hubZdrInfo(kind); if (!z || !id) return '';
+  id = String(id).replace(/:(?:nitro|floor)$/, '');
+  if (z.yes[id]) return z.strict && !z.strict[id] ? 'safety' : 'strict';
+  return hubFind('openrouter', kind, id) ? 'none' : '';
+}
+function orZdrLabel(st){ return st === 'strict' ? 'ZDR対応' : st === 'safety' ? 'ZDR対応（安全監視の保存あり）' : st === 'none' ? 'ZDR非対応' : ''; }
+function orZdrShown(kind, id){ return !!CFG.orShowNonZdr || orZdrState(kind, id) !== 'none'; }
+/* モデル欄（プルダウン）用。隠すものを外し、対応の印を備考に足す。 */
+function orZdrList(kind, list, current){
+  return normList(list).filter(function(m){ return m.id === current || orZdrShown(kind, m.id); }).map(function(m){
+    var o = {}, z = orZdrLabel(orZdrState(kind, m.id)); for (var k in m) o[k] = m[k];
+    o.note = [m.note, z].filter(Boolean).join('・'); return o;
+  });
+}
+var OR_ZDR_TRIED = {};
+/* 画面を描くときに呼ぶ。まだ調べていなければ1回だけ調べ、分かったら描き直す。 */
+function orZdrEnsure(kind){
+  if (hubZdrInfo(kind) || (OR_ZDR_TRIED[kind] && Date.now() - OR_ZDR_TRIED[kind] < 60000)) return;
+  OR_ZDR_TRIED[kind] = Date.now();
+  hubZdrLoad(kind).then(function(){ if (kind === 'tts') refreshVvUI(); else refreshProviderUI(); }, function(e){
+    dlog('models', 'hub-zdr-fail', { kind:kind, err:String((e && e.message) || e).slice(0, 80) }); });
+}
+/* いま OpenRouter を使っている用途 */
+function orZdrUses(){
+  var out = [];
+  if (CFG.provider === 'openrouter' && CFG.sttProvider !== 'realtime') out.push({ kind:'text', name:'翻訳', id:CFG.model });
+  if (CFG.sttProvider === 'openrouter') out.push({ kind:'stt', name:'音声認識', id:CFG.sttModel });
+  if (CFG.ttsMode === 'openrouter') out.push({ kind:'tts', name:'読み上げ', id:CFG.orTtsModel });
+  return out;
+}
+function orZdrNoteText(kind, id){
+  var st = orZdrState(kind, id), on = !!CFG.orZdr, t = '';
+  if (st === 'none') t = on ? '⚠ 選んだモデルは ZDR 非対応なので、ON のままでは失敗します。「🔎 選ぶ」で対応モデルに替えてください。' : '選んだモデルは ZDR 非対応です。';
+  else if (st === 'safety') t = on ? '不正利用の監視のために、提供元が内容を保存することがあります（学習には使いません）。OpenRouter の設定が「ZDR only」だと、このモデルは失敗します。'
+    : 'ZDR対応（安全監視の保存あり）のモデルですが、OFF なので、データを残す提供元へ送られることがあります。';
+  else if (st === 'strict') t = on ? '' : 'ZDR対応のモデルですが、OFF なので、データを残す提供元へ送られることがあります。';
+  if (hubZdrInfo(kind)) t += (t ? ' ' : '') + (CFG.orShowNonZdr ? '一覧には ZDR 非対応のモデルも出しています。' : '一覧では ZDR 非対応のモデルを隠しています（「🔎 選ぶ」で表示できます）。');
+  return t;
+}
+function orZdrNotes(){
+  [['orZdrNote', 'text', CFG.model, 'orZdr'], ['orZdrSttNote', 'stt', CFG.sttModel, 'orZdrStt'], ['orZdrTtsNote', 'tts', CFG.orTtsModel, 'orZdrTts']].forEach(function(x){
+    var n = $(x[0]), c = $(x[3]); if (n) n.textContent = orZdrNoteText(x[1], x[2]); if (c) c.checked = !!CFG.orZdr;
+  });
+}
+/* 開始のとき：ON なのに非対応のモデルがあれば、会議の途中で失敗する前に知らせる。開始は止めない。 */
+function orZdrStartCheck(){
+  if (!CFG.orZdr) return;
+  var uses = orZdrUses(); if (!uses.length) return;
+  Promise.all(uses.map(function(u){ return hubZdrLoad(u.kind).then(function(){ return hubList('openrouter', u.kind, false); })
+    .then(function(){ return orZdrState(u.kind, u.id) === 'none' ? u : null; }).catch(function(){ return null; }); })).then(function(a){
+    var bad = a.filter(Boolean); if (!bad.length) return;
+    dlog('models', 'zdr-unsupported', { uses:bad.map(function(u){ return u.kind; }) });
+    toast('⚠ ZDR 非対応のモデルを選んでいるため、' + bad.map(function(u){ return u.name; }).join('・') + 'が失敗します。⚙ でモデルを替えるか、ZDR の指定を OFF にしてください。');
   });
 }
 /* 提供元ごとの直近30分の遅延（p50）のうち、いちばん速いもの。表示する行の分だけ取る。
@@ -15350,7 +15455,7 @@ function hubBadges(m){
 }
 
 /* ---- 選択画面 ---- */
-var MPICK = { opts:null, tab:'reco', preset:'speed', author:'', sel:null, models:[], zdrIds:null, back:null };
+var MPICK = { opts:null, tab:'reco', preset:'speed', author:'', sel:null, models:[], back:null };
 function mpickEsc(s){ return realtimeEscape(String(s == null ? '' : s)); }
 function mpickEnsure(){
   var d = $('mpick'); if (d) return d;
@@ -15364,11 +15469,11 @@ function mpickEnsure(){
         '<button type="button" role="tab" data-tab="reco">おすすめ</button>' +
         '<button type="button" role="tab" data-tab="all">全部から選ぶ</button>' +
       '</div>' +
+      '<div id="mpickZdrWrap"><div class="mpick-filters"><label><input type="checkbox" id="mpickNonZdr"> ZDR非対応のモデルも表示する</label></div><small id="mpickZdrNote"></small></div>' +
       '<div id="mpickReco"><div class="mpick-chips" id="mpickPresets"></div><small id="mpickPresetNote"></small><div class="mpick-list" id="mpickRecoList"></div></div>' +
       '<div id="mpickAll" hidden>' +
         '<input type="search" id="mpickSearch" placeholder="名前・IDで探す" autocomplete="off">' +
-        '<div class="mpick-filters"><label><input type="checkbox" id="mpickFree"> 無料だけ</label>' +
-        '<label id="mpickZdrWrap"><input type="checkbox" id="mpickZdr"> データを残さない先があるものだけ</label></div>' +
+        '<div class="mpick-filters"><label><input type="checkbox" id="mpickFree"> 無料だけ</label></div>' +
         '<div class="mpick-crumb" id="mpickCrumb"></div><div class="mpick-list" id="mpickAllList"></div>' +
       '</div>' +
       '<div class="mpick-foot"><div class="mpick-sel" id="mpickSel">モデルを選んでください</div>' +
@@ -15384,11 +15489,10 @@ function mpickEnsure(){
   Array.prototype.forEach.call(d.querySelectorAll('[data-tab]'), function(b){ b.onclick = function(){ mpickTab(b.getAttribute('data-tab')); }; });
   $('mpickSearch').oninput = function(){ mpickRenderAll(); };
   $('mpickFree').onchange = function(){ mpickRenderAll(); };
-  $('mpickZdr').onchange = function(){
-    if (!this.checked){ MPICK.zdrIds = null; mpickRenderAll(); return; }
-    $('mpickMsg').textContent = 'データを残さない先を調べています…';
-    hubZdrIds(MPICK.opts.kind).then(function(ids){ MPICK.zdrIds = ids; $('mpickMsg').textContent = ''; mpickRenderAll(); },
-      function(e){ $('mpickZdr').checked = false; $('mpickMsg').textContent = '調べられませんでした：' + String(e.message || e).slice(0, 80); });
+  $('mpickNonZdr').onchange = function(){
+    CFG.orShowNonZdr = this.checked; persistSetting('orShowNonZdr', this.checked ? '1' : '0');
+    if (MPICK.tab === 'reco') mpickRenderReco(); else mpickRenderAll();
+    refreshProviderUI(); refreshVvUI();
   };
   $('mpickOk').onclick = function(){
     var o = MPICK.opts, m = MPICK.sel; if (!o || !m) return;
@@ -15408,10 +15512,10 @@ function mpickEnsure(){
 /* opts = { prov, kind:'text'|'stt'|'tts', current, title, onPick(id, model), tryFn(id, model) } */
 function openModelPicker(opts){
   var d = mpickEnsure();
-  MPICK.opts = opts; MPICK.sel = null; MPICK.author = ''; MPICK.models = []; MPICK.zdrIds = null;
+  MPICK.opts = opts; MPICK.sel = null; MPICK.author = ''; MPICK.models = [];
   MPICK.back = document.activeElement;
   $('mpickTitle').textContent = opts.title || 'モデルを選ぶ';
-  $('mpickSearch').value = ''; $('mpickFree').checked = false; $('mpickZdr').checked = false;
+  $('mpickSearch').value = ''; $('mpickFree').checked = false; $('mpickNonZdr').checked = !!CFG.orShowNonZdr;
   $('mpickZdrWrap').style.display = opts.prov === 'openrouter' ? '' : 'none';
   $('mpickTry').style.display = opts.tryFn ? '' : 'none';
   $('mpickMsg').textContent = '';
@@ -15425,6 +15529,11 @@ function openModelPicker(opts){
     chips.appendChild(b);
   });
   mpickTab('reco');
+  $('mpickZdrNote').textContent = CFG.orZdr ? 'ZDR（データを残さない提供元だけ使う）は ON です。' : 'ZDR の指定は OFF です。対応モデルでも、データを残す提供元へ送られることがあります。';
+  if (opts.prov === 'openrouter') hubZdrLoad(opts.kind).then(function(){
+    if (MPICK.opts !== opts) return;
+    mpickSelect(MPICK.sel); if (MPICK.tab === 'all') mpickRenderAll();
+  }, function(){ if (MPICK.opts === opts) $('mpickZdrNote').textContent = 'ZDR に対応しているかを調べられなかったので、「全部から選ぶ」には全部のモデルを出しています。'; });
   hubList(opts.prov, opts.kind, false).then(function(models){
     MPICK.models = models;
     var cur = models.filter(function(m){ return m.id === opts.current; })[0];
@@ -15455,18 +15564,20 @@ function mpickSelect(m){
   var box = $('mpickSel'), o = MPICK.opts;
   if (!m){ box.textContent = 'モデルを選んでください'; }
   else {
-    var bits = [hubPriceText(m, o.kind)].concat(hubBadges(m)).filter(Boolean);
+    var bits = [mpickZdr(m), hubPriceText(m, o.kind)].concat(hubBadges(m)).filter(Boolean);
     box.innerHTML = '<b>' + mpickEsc(m.name) + '</b> <code>' + mpickEsc(m.id) + '</code>' + (bits.length ? '<br><small>' + mpickEsc(bits.join('・')) + '</small>' : '');
   }
   Array.prototype.forEach.call(document.querySelectorAll('#mpick .mpick-row'), function(r){ r.classList.toggle('on', !!m && r.getAttribute('data-id') === m.id); });
 }
+function mpickZdr(m){ return MPICK.opts.prov === 'openrouter' ? orZdrLabel(orZdrState(MPICK.opts.kind, m.id)) : ''; }
 function mpickRow(m, withLatency){
   var o = MPICK.opts, b = document.createElement('button');
   b.type = 'button'; b.className = 'mpick-row' + (MPICK.sel && MPICK.sel.id === m.id ? ' on' : '');
   b.setAttribute('data-id', m.id);
-  var meta = [hubPriceText(m, o.kind)].concat(hubBadges(m)).filter(Boolean).join('・');
+  var meta = [hubPriceText(m, o.kind)].concat(hubBadges(m)).filter(Boolean).join('・'), zdr = mpickZdr(m);
   b.innerHTML = '<span class="mpick-name">' + mpickEsc(m.name) + (m.id === o.current ? ' <em>選択中</em>' : '') + '</span>' +
     '<span class="mpick-id">' + mpickEsc(m.id) + '</span>' +
+    (zdr ? '<span class="mpick-zdr' + (zdr === 'ZDR非対応' ? ' no' : '') + '">' + mpickEsc(zdr) + '</span>' : '') +
     (meta ? '<span class="mpick-meta">' + mpickEsc(meta) + '</span>' : '') +
     (withLatency ? '<span class="mpick-lat"></span>' : '');
   b.onclick = function(){ mpickSelect(m); };
@@ -15482,9 +15593,14 @@ function mpickRenderReco(){
   });
   $('mpickPresetNote').textContent = o.prov === 'groq' ? 'Groq の一覧には速さ・性能の情報が無いので、内蔵の候補のうちこのアカウントで使えるものを出しています。' : hubPresetNote(preset, o.kind);
   list.innerHTML = '<small>読み込んでいます…</small>';
-  hubReco(o.prov, o.kind, preset, false).then(function(models){
-    if (MPICK.opts !== o || MPICK.preset !== preset.id) return;
+  var zdrOnly = o.prov === 'openrouter' && !CFG.orShowNonZdr;
+  /* 対応の印を付けるため、一覧と ZDR の情報を待つ。どちらかが取れなくても、おすすめは出す。 */
+  var ready = o.prov === 'openrouter' ? Promise.all([hubZdrLoad(o.kind), hubList(o.prov, o.kind, false)]).catch(function(){}) : Promise.resolve();
+  Promise.all([hubReco(o.prov, o.kind, preset, false, zdrOnly), ready]).then(function(res){
+    var models = res[0];
+    if (MPICK.opts !== o || MPICK.preset !== preset.id || zdrOnly !== (o.prov === 'openrouter' && !CFG.orShowNonZdr)) return;
     list.innerHTML = '';
+    if (!models.length && zdrOnly){ list.innerHTML = '<small>ZDR に対応したおすすめはありません。「全部から選ぶ」を使うか、上の「ZDR非対応のモデルも表示する」を ON にしてください。</small>'; return; }
     if (!models.length){ list.innerHTML = '<small>この型のおすすめはありません。「全部から選ぶ」を使ってください。</small>'; return; }
     models.forEach(function(m){ list.appendChild(mpickRow(m, true)); });
   }, function(e){
@@ -15494,15 +15610,16 @@ function mpickRenderReco(){
 function mpickRenderAll(){
   var o = MPICK.opts, list = $('mpickAllList'), crumb = $('mpickCrumb');
   if (!o) return;
-  var q = $('mpickSearch').value.trim().toLowerCase(), free = $('mpickFree').checked, zdr = MPICK.zdrIds;
+  var q = $('mpickSearch').value.trim().toLowerCase(), free = $('mpickFree').checked, hidden = 0;
   var models = MPICK.models.filter(function(m){
     if (free && !m.free) return false;
-    if (zdr && !zdr[m.id]) return false;
     if (q && (m.id + ' ' + m.name).toLowerCase().indexOf(q) < 0) return false;
+    if (o.prov === 'openrouter' && !orZdrShown(o.kind, m.id)){ if (q || !MPICK.author || m.author === MPICK.author) hidden++; return false; }
     return true;
   });
   list.innerHTML = ''; crumb.innerHTML = '';
   if (!MPICK.models.length){ list.innerHTML = '<small>一覧を読み込んでいます…</small>'; return; }
+  if (hidden){ var hid = document.createElement('small'); hid.className = 'mpick-hidden'; hid.textContent = 'ZDR非対応の ' + hidden + ' 件を隠しています。'; crumb.appendChild(hid); }
   /* 探しているとき・会社を選んだときはモデルを、それ以外は作った会社を並べる */
   if (q || MPICK.author){
     if (MPICK.author && !q){
@@ -15544,9 +15661,8 @@ function orChatTune(body, model){
   }
   var route = {};
   if (CFG.orRoute === 'latency' || CFG.orRoute === 'price') route.sort = CFG.orRoute;
-  if (CFG.orZdr){ route.zdr = true; route.data_collection = 'deny'; }
   if (Object.keys(route).length) body.provider = route;
-  return body;
+  return orApplyPolicy(body);
 }
 /* Groq：gpt-oss は推論を弱く、Qwen3 は推論を切る。考えた過程は本文に混ぜない。 */
 function groqChatTune(body, model){
@@ -15609,6 +15725,7 @@ function orConnectionTest(){
       if (!m) throw new Error('読み上げモデルが一覧にありません');
       var body = { model:m.id, input:'テスト', response_format:'pcm' };
       if (m.voices && m.voices.length) body.voice = m.voices[0];
+      orApplyPolicy(body);
       return fetch(OR_BASE + '/audio/speech', { method:'POST', headers:orHeaders(key, true), body:JSON.stringify(body) })
         .then(orHttpCheck).then(function(r){
           var ct = r.headers.get('content-type') || '(不明)';
@@ -15620,7 +15737,7 @@ function orConnectionTest(){
     return hubList('openrouter', 'stt', false).then(function(models){
       var m = hubFind('openrouter', 'stt', CFG.sttProvider === 'openrouter' ? CFG.sttModel : '') || models[0];
       if (!m) throw new Error('文字起こしモデルが一覧にありません');
-      var body = { model:m.id, input_audio:{ data:orSilentWavB64(600), format:'wav' }, language:'ja' };
+      var body = orApplyPolicy({ model:m.id, input_audio:{ data:orSilentWavB64(600), format:'wav' }, language:'ja' });
       return fetch(OR_BASE + '/audio/transcriptions', { method:'POST', headers:orHeaders(key, true), body:JSON.stringify(body) })
         .then(orHttpCheck).then(function(r){ return r.json(); }).then(function(){ return m.id; });
     });
@@ -15812,13 +15929,18 @@ function refreshProviderUI(){
   $('modelPick').style.display = hubProviderOk(CFG.provider) && !noTranslation ? '' : 'none';
   $('orTransOpts').style.display = CFG.provider === 'openrouter' ? '' : 'none';
   $('orTestOut').textContent = CFG.provider === 'openrouter' && OR_TEST ? orTestSummary() : '';
-  renderModelCombo(chatModelsFor(CFG.provider), CFG.model, function(v){
-    if(CFG.model===v)return;CFG.model = v; persistSetting("model", v);segRefreshTranslations();
+  if (CFG.provider === 'openrouter') orZdrEnsure('text');
+  if (CFG.sttProvider === 'openrouter') orZdrEnsure('stt');
+  $('orSttOpts').style.display = CFG.sttProvider === 'openrouter' ? '' : 'none';
+  orZdrNotes();
+  renderModelCombo(CFG.provider === 'openrouter' ? orZdrList('text', chatModelsFor('openrouter'), CFG.model) : chatModelsFor(CFG.provider), CFG.model, function(v){
+    if(CFG.model===v)return;CFG.model = v; persistSetting("model", v);orZdrNotes();segRefreshTranslations();
   });
 
   $('sttModel').disabled = (CFG.sttProvider === 'webspeech');
-  renderCombo('sttModel','sttModelCustom', withKnownNotes(sttModelsFor(CFG.sttProvider), STT_MODELS[CFG.sttProvider]), CFG.sttModel, function(v){
-    fourOSetModel(v);
+  var sttList = withKnownNotes(sttModelsFor(CFG.sttProvider), STT_MODELS[CFG.sttProvider]);
+  renderCombo('sttModel','sttModelCustom', CFG.sttProvider === 'openrouter' ? orZdrList('stt', sttList, CFG.sttModel) : sttList, CFG.sttModel, function(v){
+    fourOSetModel(v); orZdrNotes();
   });
   var sttFetchable = (CFG.sttProvider !== 'webspeech' && CFG.sttProvider !== 'realtime'
                       && CFG.sttProvider !== 'xai' && !(CFG.sttProvider !== 'openai' && STT_LIVE_PROVIDERS[CFG.sttProvider]));
@@ -16467,6 +16589,7 @@ function simple(spec){
       }
     }
     if (prop==='echoGuard') dlog('stt','echo-guard',{on:!!v});
+    if (prop==='orZdr'){ dlog('models','zdr',{on:!!v}); orZdrNotes(); }
     
     if (prop==='rtDirection'){
       dlog('realtime','direction',{from:old,to:v,label:realtimeDirectionLabel(v)});
@@ -16535,6 +16658,7 @@ $('orTtsFetch').onclick=function(){
   hubList('openrouter','tts',true).then(function(ms){refreshVvUI();$('orTtsNote').textContent='✅ '+ms.length+' 件の読み上げモデルを取得しました';},
     function(e){$('orTtsNote').textContent='一覧を取得できませんでした：'+String(e.message||e).slice(0,80);}).then(function(){btn.disabled=false;});
 };
+['orZdrStt','orZdrTts'].forEach(function(id){ $(id).onchange=function(){ var m=$('orZdr');m.checked=this.checked;m.onchange.call(m); }; });
 $('orTtsPick').onclick=function(){
   openModelPicker({prov:'openrouter',kind:'tts',current:CFG.orTtsModel,title:'読み上げモデルを選ぶ（OpenRouter）',
     onPick:function(id){CFG.orTtsModel=id;persistSetting('orTtsModel',id);refreshVvUI();toast('読み上げモデルを '+realtimeEscape(id)+' にしました',true);},
@@ -16897,7 +17021,7 @@ var DIAG_ROWS = [
   {section:"settings",order:1.2,label:'OpenRouter',value:function(ctx){
     if (CFG.provider !== 'openrouter' && CFG.sttProvider !== 'openrouter' && CFG.ttsMode !== 'openrouter') return '(未使用)';
     var k = hubKeyFor('openrouter', 'text');
-    return 'キー ' + (k ? k.length + '文字' : '未設定') + '／提供元 ' + CFG.orRoute + '／データを残さない先だけ ' + (CFG.orZdr ? 'ON' : 'OFF') +
+    return 'キー ' + (k ? k.length + '文字' : '未設定') + '／提供元 ' + CFG.orRoute + '／ZDR（全用途） ' + (CFG.orZdr ? 'ON' : 'OFF') + (orZdrUses().map(function(u){ var z = orZdrLabel(orZdrState(u.kind, u.id)); return z ? '・' + u.name + ' ' + z : ''; }).join('')) +
       '／最後に翻訳した提供元 ' + (OR_LAST_PROVIDER || '(まだ無し)') + '／接続テスト ' + orTestSummary(); }},
   {section:"settings",order:2,label:'音声認識(STT)',value:function(ctx){ return CFG.sttProvider +
     (CFG.sttProvider === 'openrouter' ? '（JSON・input_audio' + (OR_STT_WAV[CFG.sttModel] ? '・WAVに変換して送信' : '') + '）' : ''); }},
@@ -17906,12 +18030,12 @@ var TurnProviders={
            projection を先に当てると candidateBoundaries が消え、enum が HOLD だけに
            なる。「モデルは省いた値を選べない」のだから、それは全部 HOLD を強制する
            のと同じ。送るのは projection、組み立てに使うのは完全な state。 */
-        return {model:model,temperature:0,
+        return orApplyPolicy({model:model,temperature:0,
           response_format:{type:'json_schema',json_schema:{name:'duo_turn_answers',strict:true,
             schema:TurnProviders.answerSchema(state)}},
           messages:[{role:'system',content:TurnProviders.ENVELOPE_PROMPT},
             {role:'user',content:JSON.stringify({state:TurnProviders.project(state),
-              questions:TurnProviders.questions(state)})}]};
+              questions:TurnProviders.questions(state)})}]});
       },
       parse:function(json,state,meta){
         var msg=json&&json.choices&&json.choices[0]&&json.choices[0].message;

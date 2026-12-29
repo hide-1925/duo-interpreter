@@ -9,7 +9,8 @@ const lines=src.split('\n');
 const start=lines.findIndex(l=>l.startsWith('/* ---------------- OpenRouter・Groq の読み上げ'));
 const end=lines.findIndex((l,i)=>i>start&&l.startsWith('/* Windows用 OpenAI PCM連続再生'));
 assert.ok(start>0&&end>start,'tts block not found');
-const CODE=lines.slice(start,end).join('\n');
+const POLICY=lines.slice(lines.findIndex(l=>l.startsWith('function orApplyPolicy(')),lines.findIndex(l=>l.startsWith('function hubZdrInfo('))).join('\n');
+const CODE=lines.slice(start,end).join('\n')+'\n'+POLICY;
 const tests=[];const test=async(n,f)=>{await f();tests.push(n);};
 const tick=()=>new Promise(r=>setImmediate(r));
 
@@ -99,6 +100,12 @@ await test('trying a voice model plays one sample with that model\'s first voice
   assert.match(res,/pcm・24000Hz/);
   assert.equal(w.calls[0].body.model,'openai/gpt-4o-mini-tts');assert.equal(w.calls[0].body.voice,'alloy');
   assert.match(w.calls[0].body.input,/会議/);
+});
+await test('with ZDR on, the speech request only goes to providers that keep no data',async()=>{
+  const on=world({cfg:{orZdr:true}});await on.ctx.orSpeechFetch('テスト','A',null);
+  const off=world();await off.ctx.orSpeechFetch('テスト','A',null);
+  const body=(w)=>{const b=w.calls[0].body||JSON.parse(w.calls[0].opt.body);return JSON.parse(JSON.stringify(b.provider||null));};
+  assert.deepEqual(body(on),{zdr:true,data_collection:'deny'});assert.equal(body(off),null);
 });
 console.log(JSON.stringify({test:'hub-tts',passed:tests.length,tests}));
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -9,7 +9,8 @@ const lines=src.split('\n');
 const start=lines.findIndex(l=>l.startsWith('var OR_STT_WAV'));
 const end=lines.findIndex((l,i)=>i>start&&l.startsWith('function geminiSTT('));
 assert.ok(start>0&&end>start,'stt block not found');
-const CODE=lines.slice(start,end).join('\n')+'\n'+lines.find(l=>l.startsWith('function fourOFileModel('))+'\n'+lines[lines.findIndex(l=>l.startsWith('function fourOFileModel('))+1];
+const POLICY=lines.slice(lines.findIndex(l=>l.startsWith('function orApplyPolicy(')),lines.findIndex(l=>l.startsWith('function hubZdrInfo('))).join('\n');
+const CODE=POLICY+'\n'+lines.slice(start,end).join('\n')+'\n'+lines.find(l=>l.startsWith('function fourOFileModel('))+'\n'+lines[lines.findIndex(l=>l.startsWith('function fourOFileModel('))+1];
 const tests=[];const test=async(n,f)=>{await f();tests.push(n);};
 
 function world(o={}){
@@ -32,8 +33,8 @@ function world(o={}){
       return Promise.resolve({ok:(r.status||200)<400,status:r.status||200,json:()=>Promise.resolve(r.json),text:()=>Promise.resolve(r.text||'')});},
     HUB_PRESETS:[{id:'popular'}],
     hubList:()=>Promise.resolve([{id:'openai/whisper-1'},{id:'google/chirp-3'}]),
-    hubReco:()=>Promise.resolve([{id:'openai/gpt-4o-mini-transcribe'}]),
-    persistSetting:()=>{},refreshProviderUI:()=>{},$:()=>({})};
+    hubReco:(...a)=>{w.reco=a;return Promise.resolve(o.reco||[{id:'openai/gpt-4o-mini-transcribe'}]);},orZdrShown:(k,id)=>id!=='openai/whisper-1',
+    persistSetting:()=>{},refreshProviderUI:()=>{},$:()=>({}),orSilentWavB64:()=>'V0FW',chk:(r)=>r.json()};
   vm.createContext(ctx);vm.runInContext(CODE,ctx);w.ctx=ctx;return w;
 }
 const webm={type:'audio/webm;codecs=opus',kind:'webm',arrayBuffer:()=>Promise.resolve(new ArrayBuffer(8))};
@@ -94,6 +95,17 @@ await test('choosing OpenRouter with no model picks the most used one from its l
   assert.equal(c.CFG.sttModel,'openai/gpt-4o-mini-transcribe');
   const k=world({cfg:{sttModel:'google/chirp-3'}}).ctx;await k.orSttEnsure();
   assert.equal(k.CFG.sttModel,'google/chirp-3','a model in the list is kept');
+});
+await test('with ZDR on, the recording only goes to providers that keep no data; the glossary hint stays',async()=>{
+  const w=world({cfg:{orZdr:true,sttModel:'openai/gpt-transcribe'}});await w.ctx.openrouterSTT(webm,'ja',{});
+  const p=w.calls[0].body.provider;assert.equal(p.zdr,true);assert.equal(p.data_collection,'deny');assert.match(p.options.openai.prompt,/Terminology/);
+  await w.ctx.hubTryStt('openrouter','google/chirp-3');assert.equal(w.calls[1].body.provider.zdr,true);
+});
+await test('the model picked automatically is a ZDR one unless the others are shown',async()=>{
+  const hide=world({cfg:{sttModel:''}});await hide.ctx.orSttEnsure();assert.equal(hide.reco[4],true);
+  const show=world({cfg:{sttModel:'',orShowNonZdr:true}});await show.ctx.orSttEnsure();assert.equal(show.reco[4],false);
+  const none=world({cfg:{sttModel:''},reco:[]});await none.ctx.orSttEnsure();
+  assert.equal(none.ctx.CFG.sttModel,'google/chirp-3','without a recommendation, the first ZDR model of the list');
 });
 console.log(JSON.stringify({test:'hub-stt',passed:tests.length,tests}));
 })().catch(e=>{console.error(e);process.exit(1);});
