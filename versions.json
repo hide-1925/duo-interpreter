@@ -431,6 +431,14 @@
       "extensionAppJsSha256": "9f2042722c3df5a235d7ef2db262fb03f245de9584f6e44d04753f4f5522bcc6",
       "extensionZipSha256": "0b0c9f5af42f47d9631b4c25fd0eebc44a60b09bad5b2373083e5f431822bb53",
       "summary": "OpenAI の音声認識を今のモデルに揃えた。既定を gpt-transcribe に変え、2027-02-26 に提供が終わる whisper-1 と gpt-4o 系の文字起こしには終了日を付けて一覧の最後に置き、その日から自動で gpt-transcribe に置き換える。gpt-transcribe には言語・用語集・会議の背景を公式の欄（languages・keywords・prompt）で送り、録音の上限と末尾のつなぎも効くようにした。取得した一覧から、録音の文字起こしや翻訳に使えない gpt-realtime-whisper と gpt-live-1 系を外した"
+    },
+    "v1.59.0": {
+      "build": "20261229-v1590-openrouter-zdr",
+      "extension": "1.4.62",
+      "indexHtmlSha256": "4206e2459d3cf659d7a4486e17238bfc3122c10c1033e7c88114399932d5faa2",
+      "extensionAppJsSha256": "f80295e00d437a89b1f71ca84f6d595cb04e0808654e7bdcc153e8fcf84bda7f",
+      "extensionZipSha256": "0feea8ff1d7c59c5c5b1be0d6301d33d69a582e03d1b4bcc5b675d4a3744838e",
+      "summary": "OpenRouter のモデルに ZDR（データを残さない提供元）の対応を表示し、非対応のモデルを既定で隠す（表示もできる）。「データを残さない提供元だけ使う」（既定 OFF）を、翻訳・議事録に加えて音声認識・読み上げ・カメラ・判断層にも効かせ、非対応モデルを選んでいるときは設定画面と開始時に知らせる。翻訳のおすすめが HTTP 400 で出なくなっていたのを直し、一括処理専用のモデル（:batch）を一覧から外した"
     }
   }
 }

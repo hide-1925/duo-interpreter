@@ -878,7 +878,7 @@ https://hub.aivis-project.com/aivm-models/47e53151-a378-46f3-abee-ce13aa07feb1
 | Google Gemini                      | 必要 |                                                             |
 | Groq                               | 必要 | 高速・無料枠あり                                                    |
 | DeepSeek                           | 必要 | 低価格                                                         |
-| OpenRouter                         | 必要 | 各社モデル横断。`:free` モデルあり                                       |
+| OpenRouter                         | 必要 | 各社モデル横断。`:free` モデルあり。データを残さない提供元（ZDR）に非対応のモデルは既定で隠す。送り先を ZDR だけに縛るには「データを残さない提供元だけ使う」を ON にする |
 | Mistral / Together AI / xAI（Grokモデル） | 必要 |                                                             |
 | カスタム / ローカル                        | 不要 | Ollama・LM Studio・vLLM など。エンドポイントURLを直接指定                    |
 

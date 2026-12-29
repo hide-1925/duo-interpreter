@@ -45,6 +45,7 @@ for(const b of [segBlock(),block('var TURN_PROSODY_SENT='),
                 block('function segEnabled()'),block('function segDecision(input){'),
                 block('function segSemanticEnabled()'),block('function segSemanticTail(text,lang){'),
                 block('function segSemanticDecision(input){'),
+                block('function orApplyPolicy('),
                 block('var TurnBridge={'),
                 block('var TurnProviders={'),block('var TURN_STATE_SCHEMA='),
                 block('var TurnDecision={'),block('var TurnTrace={')]) vm.runInContext(b,c);
@@ -333,6 +334,10 @@ test('the OpenRouter route posts a chat-completions envelope with a strict schem
   const body=JSON.parse(calls[0].opt.body);
   assert.equal(body.model,'typesafe/jev-1.13.0');
   assert.equal(body.temperature,0,'a decision must not be sampled');
+  assert.equal(body.provider,undefined,'ZDR is off');
+  ctx.CFG.orZdr=true;await P().get('jev-openrouter').evaluate(s,{});
+  assert.deepEqual(JSON.parse(calls[1].opt.body).provider,{zdr:true,data_collection:'deny'},'with ZDR on, the meeting text only goes to providers that keep no data');
+  calls.length=1;
   assert.equal(body.response_format.type,'json_schema');
   assert.equal(body.response_format.json_schema.strict,true);
   assert.equal(body.messages.length,2);

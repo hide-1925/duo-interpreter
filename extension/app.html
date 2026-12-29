@@ -548,6 +548,10 @@
   .mpick-name em{font-style:normal;font-size:11px;color:var(--a);margin-left:6px}
   .mpick-id{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--dim);word-break:break-all}
   .mpick-meta,.mpick-lat{font-size:12px;color:var(--dim)}
+  .mpick-zdr{font-size:12px;color:var(--dim)}
+  #mpickZdrWrap{padding:10px 14px 0}
+  #mpickZdrNote{display:block;font-size:12px;color:var(--dim)}
+  .mpick-zdr.no{color:var(--warn);font-weight:600}
   .mpick-filters{display:flex;flex-wrap:wrap;gap:12px;font-size:13px}
   .mpick-crumb{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
   .mpick-foot{border-top:1px solid var(--line);padding:10px 14px;display:flex;flex-direction:column;gap:6px}
@@ -1084,7 +1088,8 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <div id="orTransOpts" style="display:none">
         <div class="tunerow"><span>提供元の選び方</span><select id="orRoute">
           <option value="latency">速さ優先（既定）</option><option value="price">安さ優先</option><option value="auto">OpenRouter に任せる</option></select></div>
-        <label class="settings-check switch"><input id="orZdr" type="checkbox"> データを残さない提供元だけ使う（翻訳）</label>
+        <label class="settings-check switch"><input id="orZdr" type="checkbox"> データを残さない提供元だけ使う（ZDR・OpenRouter の全用途）</label>
+        <small id="orZdrNote" aria-live="polite"></small>
         <div class="row"><button class="btn ghost" id="orTest" type="button">接続テスト（少額の料金がかかります）</button></div>
         <small id="orTestOut" aria-live="polite"></small>
         <small>会議の文字と音声は、OpenRouter と、選んだモデルの提供元に渡ります。</small>
@@ -1166,6 +1171,10 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
       <input type="text" id="sttModelCustom" placeholder="モデル名を直接入力" style="display:none">
       <small id="sttModelNote"></small>
       <small id="sttRetireNote" style="display:none"></small>
+      <div id="orSttOpts" style="display:none">
+        <label class="settings-check switch"><input id="orZdrStt" type="checkbox"> データを残さない提供元だけ使う（ZDR・OpenRouter の全用途）</label>
+        <small id="orZdrSttNote" aria-live="polite"></small>
+      </div>
       <div id="fourOField" class="field" style="display:none" data-fold="off">
         <label>録音の上限（gpt-transcribe・4o系）</label>
         <select id="fourOSeconds"><option value="6">6秒</option><option value="10">10秒</option><option value="14">14秒</option><option value="18">18秒</option><option value="custom">任意の秒数</option></select>
@@ -1443,6 +1452,8 @@ details.adv.panel-form .row.wrap{flex-wrap:wrap;gap:6px;margin-top:10px}
           <button class="btn ghost" id="orTtsFetch" type="button" title="OpenRouter の読み上げモデル一覧を取り直す">🔄 更新</button>
         </div>
         <input type="text" id="orTtsModelCustom" placeholder="モデル名を直接入力" style="display:none">
+        <label class="settings-check switch"><input id="orZdrTts" type="checkbox"> データを残さない提供元だけ使う（ZDR・OpenRouter の全用途）</label>
+        <small id="orZdrTtsNote" aria-live="polite"></small>
         <div class="sublabel">APIキー</div>
         <div class="keyline">
           <input type="password" id="orTtsKey" placeholder="OpenRouter APIキー（空欄なら翻訳欄のキーを使用）" autocomplete="off">

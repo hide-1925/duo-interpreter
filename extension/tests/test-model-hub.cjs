@@ -73,11 +73,45 @@ await test('recommendations: top 3 by server-side sort; translation narrowed to 
   const [speed,quality]=c.HUB_PRESETS;
   const got=await c.hubReco('openrouter','text',speed,true);
   assert.equal(got.length,2);
-  assert.match(w.calls[0].url,/output_modalities=text&sort=latency-low-to-high&limit=3&category=translation$/);
+  assert.match(w.calls[0].url,/output_modalities=text&sort=latency-low-to-high&category=translation$/,'OpenRouter refuses a limit together with a category');
   await c.hubReco('openrouter','tts',quality,true);
-  assert.match(w.calls[1].url,/output_modalities=speech&sort=most-popular&limit=3$/);
+  assert.match(w.calls[1].url,/output_modalities=speech&sort=most-popular&limit=8$/);
   await c.hubReco('openrouter','text',quality,true);
   assert.match(w.calls[2].url,/sort=intelligence-high-to-low/);
+});
+await test('recommendations are cut to three here, and batch-only models are left out of every list',async()=>{
+  const w=world({reply:()=>({json:{data:['a/1:batch','a/1','a/2','a/3','a/4'].map(id=>OR_MODEL(id))}})}),c=w.ctx;
+  assert.deepEqual(Array.from(await c.hubReco('openrouter','text',c.HUB_PRESETS[0],true),m=>m.id),['a/1','a/2','a/3']);
+  assert.deepEqual(Array.from(await c.hubList('openrouter','text',true),m=>m.id),['a/1','a/2','a/3','a/4']);
+});
+const zdrWorld=(cfg,fail)=>world({cfg,reply:(url)=>{
+  if(/zdr=strict/.test(url))return fail==='strict'?{ok:false,status:500}:{json:{data:[OR_MODEL('a/strict')]}};
+  if(/zdr=true/.test(url))return fail==='all'?{ok:false,status:500}:{json:{data:[OR_MODEL('a/strict'),OR_MODEL('g/safety')]}};
+  return {json:{data:[OR_MODEL('a/strict'),OR_MODEL('g/safety'),OR_MODEL('o/none')]}};}});
+await test('ZDR: models are marked strict, safety retention or unsupported; unsupported ones are hidden by default',async()=>{
+  const c=zdrWorld({}).ctx;await c.hubList('openrouter','stt',true);await c.hubZdrLoad('stt');
+  assert.deepEqual(['a/strict','g/safety','o/none','x/unlisted','a/strict:nitro'].map(id=>c.orZdrState('stt',id)),['strict','safety','none','','strict']);
+  const ids=(cur)=>Array.from(c.orZdrList('stt',['a/strict','g/safety','o/none','x/unlisted'],cur),m=>[m.id,m.note]);
+  assert.deepEqual(ids(''),[['a/strict','ZDR対応'],['g/safety','ZDR対応（安全監視の保存あり）'],['x/unlisted','']]);
+  assert.ok(ids('o/none').some(x=>x[0]==='o/none'&&x[1]==='ZDR非対応'),'the model in use stays, marked');
+  c.CFG.orShowNonZdr=true;assert.equal(ids('').length,4);
+});
+await test('ZDR: when the check fails nothing is hidden; without the strict list the models still count as supported',async()=>{
+  const a=zdrWorld({},'all').ctx;await a.hubList('openrouter','text',true);await assert.rejects(a.hubZdrLoad('text'));
+  assert.equal(a.orZdrShown('text','o/none'),true);assert.equal(a.orZdrState('text','o/none'),'');
+  const b=zdrWorld({},'strict').ctx;await b.hubList('openrouter','text',true);await b.hubZdrLoad('text');
+  assert.equal(b.orZdrState('text','g/safety'),'strict');assert.equal(b.orZdrState('text','o/none'),'none');
+});
+await test('ZDR: hiding is not enforcing; the note says so, and start warns only when enforcement would fail',async()=>{
+  const w=zdrWorld({orZdr:false,provider:'openrouter',model:'o/none',sttProvider:'openrouter',sttModel:'a/strict',ttsMode:'browser'}),c=w.ctx,toasts=[];c.toast=(m)=>toasts.push(m);
+  const wait=()=>new Promise(r=>setTimeout(r,20));
+  await c.hubList('openrouter','stt',true);await c.hubZdrLoad('stt');
+  assert.match(c.orZdrNoteText('stt','a/strict'),/OFF なので/);
+  c.orZdrStartCheck();await wait();assert.equal(toasts.length,0);
+  c.CFG.orZdr=true;assert.doesNotMatch(c.orZdrNoteText('stt','a/strict'),/OFF/);
+  c.orZdrStartCheck();await wait();assert.equal(toasts.length,1);assert.match(toasts[0],/翻訳が失敗します/);
+  assert.match(c.orZdrNoteText('text','o/none'),/⚠/);
+  toasts.length=0;c.CFG.provider='openai';c.orZdrStartCheck();await wait();assert.equal(toasts.length,0,'other providers are not checked');
 });
 await test('Groq: the list needs the key and is split by name; recommendations only list models the account has',async()=>{
   const w=world({keys:{groq:'gsk-1'},reply:()=>({json:{data:[{id:'whisper-large-v3-turbo',owned_by:'OpenAI'},{id:'openai/gpt-oss-20b',owned_by:'OpenAI'},
